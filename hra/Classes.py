@@ -1,6 +1,5 @@
 
 
-
 #zkousim si classy, dlouho sem je nepouzival trosku autocomplete assisted - kuba
 import math
 from random import randint, random
@@ -13,7 +12,6 @@ crit_multiplier = 1.5
 fist_damage = 10        # dmg without weapon 
 
 def calculate_damage(attacker, defender, weapon=None):
-    """returns (damage, was_crit)"""
     power = weapon.damage if weapon is not None else fist_damage
     ratio = attacker.attack / max(defender.defense, 1)
     damage = ((2 * attacker.level / 5 + 2) * power * ratio) / 50 + 2
@@ -25,10 +23,6 @@ def calculate_damage(attacker, defender, weapon=None):
 
 # entities - minecraft logic
 class Entity(object):
-    """texture = picture name from gbTiles.txt ("slime" -> animation frames slime1, slime2)
-    x, y = where it stands on the map in spots (map pixels, 16 per tile), top-left corner of its picture
-           x goes left to right, y top to bottom - the same for the player and everyone else
-           None = not on the map (yet)"""
     def __init__(self, name: str, texture: str = None, x: float = None, y: float = None):
         self.name = name
         self.texture = texture
@@ -40,7 +34,6 @@ class Character(Entity):
                  killable: bool, health: int, attack: int, defense: int,
                  max_health: int = None, level: int = 1, texture: str = None, x: float = None, y: float = None):
         super().__init__(name, texture, x, y)
-        self.inventory = inventory
         self.conversations = conversations
         self.killable = killable
         self.health = health
@@ -48,6 +41,7 @@ class Character(Entity):
         self.defense = defense
         self.max_health = max_health
         self.level = level
+        self.inventory = Inventory(items=inventory, space=len(inventory) + 10) 
 
     def heal(self, amount):
         self.health += amount 
@@ -75,9 +69,9 @@ class Character(Entity):
         return damage, crit
 
     def use_item(self, item):
-        if item in self.inventory and item.usable:
+        if item in self.inventory.items and item.usable:
             item.effect(self)
-            self.inventory.remove(item)
+            self.inventory.remove_item(item)
         else:
             print(f"{self.name} cannot use {item.name}.") #debug
 
@@ -93,18 +87,17 @@ class Player(Character):
                  inventory_space: int, balance: int, max_health: int, maxAgroLevel: int ):
         super().__init__(name, inventory, conversations=None, killable=True, 
                          health=health, attack=attack, defense=defense, max_health=max_health)
-        self.inventory_space = inventory_space
+        self.inventory = Inventory(items=inventory, space=inventory_space, owner=self)
         self.balance = balance
         self.max_health = max_health
         self.xp = 0
-        self.kills = [] # names of killed enemies, for quests
+        self.kills = []
         self.maxAgroLevel = maxAgroLevel
 
     def expand_inventory(self, amount):
-        self.inventory_space += amount
+        self.inventory.expand_space(amount)
 
     def gain_xp(self, amount) -> bool:
-        """adds xp, returns True if the player leveled up"""
         self.xp += amount
         leveled = False
         while self.xp >= self.level * 10: 
@@ -118,28 +111,15 @@ class Player(Character):
         return leveled
 
     def get_weapon(self):
-        weapons = [item for item in self.inventory if isinstance(item, Weapon)]
-        if not weapons:
-            return None
-        return max(weapons, key=lambda weapon: weapon.damage)
+       return self.inventory.equipped_item if isinstance(self.inventory.equipped_item, Weapon) else None
 
     def add_to_inventory(self, item):
-        if len(self.inventory) < self.inventory_space:
-            self.inventory.append(item)
-            return True
-        else:
-            return False
+        return self.inventory.add_item(item)
 
     def remove_from_inventory(self, item):
-        if item in self.inventory:
-            self.inventory.remove(item)
-            return True
-        else:
-            return False
+        return self.inventory.remove_item(item)
 
     def build_Aggro_level(self, grid: list, enemies_Arouond: list) -> list:
-        """returns agro map agro[x][y] (tiles) for the place's grid[x][y] and where the player stands (self.x, self.y),
-        more enemies on player -> less aggro spread (logika jako potencialy)"""
         width, height = len(grid), len(grid[0])
         if self.x is None:
             player_pos = None
@@ -153,7 +133,7 @@ class Player(Character):
             if not player_pos:
                 return [[(-1)*len(enemies_Arouond) for _ in range(height)] for _ in range(width)]
         else:
-            player_pos = (int((self.x + 8) // 16), int((self.y + 13) // 16)) # middle of the feet -> tile
+            player_pos = (int((self.x + 8) // 16), int((self.y + 13) // 16))
         emptyAgro = [[(-1)*len(enemies_Arouond) for _ in range(height)] for _ in range(width)]
         tilesAway = 0
         emptyAgro[player_pos[0]][player_pos[1]] = self.maxAgroLevel
@@ -191,18 +171,17 @@ class Enemy(Character):
         super().__init__(name, inventory=[], conversations=[], killable=True, health=health,
                          attack=attack, defense=defense, max_health=health, level=level,
                          texture=texture, x=x, y=y)
-        self.xp = xp        # xp the player gets for killing it
+        self.xp = xp
         self.gold = gold
-        self.loot = loot if loot else [] # items it drops
+        self.loot = loot if loot else []
         self.agro = agro
         self.agro_range = agro_range
-        self.speed = speed  # spots per second, like the player's speed (84)
-        self.cd = CD        # cooldown for attacks, seconds between two hits
-        self.cd_counter = 0 # seconds it's been close enough to hit you (its own, not shared with other enemies)
-        self.attack_range = attack_range # in tiles: hits you when it's this close, 1 = touching you
+        self.speed = speed
+        self.cd = CD
+        self.cd_counter = 0
+        self.attack_range = attack_range
 
     def move(self, dx: float, dy: float):
-        """step dx, dy spots - main.py checks for walls and other entities before it calls this"""
         self.x += dx
         self.y += dy
 
@@ -214,27 +193,24 @@ class NPC(Character):
         self.talk_count = 0
 
     def talk(self) -> str:
-        """next line of the conversation, starts over at the end"""
         line = self.conversations[self.talk_count % len(self.conversations)]
         self.talk_count += 1
         return line
 
 class BlockEntity(Entity):
-    """a block with its own data (minecraft: chest, furnace, sign) - you can't walk through it"""
+    """klasifikace"""
 
 class Container(BlockEntity):
-    """chest, barrel, crate... holds items and gold, open it to take them out"""
     def __init__(self, name: str, items: list = None, gold: int = 0, texture: str = "chest",
-                 x: float = None, y: float = None, open_texture: str = None):
+                 x: float = None, y: float = None, open_texture: str = None, space: int = 20):
         super().__init__(name, texture, x, y)
-        self.items = items if items else []
+        self.inventory = Inventory(name=name, items=items, space=space)
         self.gold = gold
-        self.open_texture = open_texture # picture after opening (chest -> chestOpen), None = stays the same
+        self.open_texture = open_texture
         self.opened = False
 
     def is_empty(self) -> bool:
-        return not self.items and not self.gold
-
+        return not self.inventory.items and not self.gold
 
 
 class Item(object):
@@ -246,8 +222,6 @@ class Item(object):
         self.sellable = sellable
         self.usable = usable
         self.effect = effect
-
-
 
 class Weapon(Item):
     def __init__(self, name: str, description: str, value: int, damage: int, 
@@ -274,17 +248,137 @@ class Potion(Item):
             print(f"{self.name} cannot be used.") #debug
 
 
+class Inventory(object):
+    def __init__(self,name: str = "Inventory", owner: object = None, items: list[Item] = None, space: int = 10):
+        self.items = items if items else []
+        self.space = space
+        self.name = name
+        self.owner = owner
+        self.selected = 0  
+        self.selected_item = self.items[self.selected] if self.items else None
+        self.equipped_item = None
+        self.last_equiped = None
+
+    def select_from_tuple(self, indexMove: tuple, gridsize: int) :
+        indmove = indexMove[0] + indexMove[1] * gridsize
+        if 0 <= self.selected + indmove < len(self.items):
+            self.selected += indmove
+            self.selected_item = self.items[self.selected]
+        return self.selected, self.selected_item
+    
+    def add_item(self, item: Item) -> bool:
+        if len(self.items) < self.space:
+            self.items.append(item)
+            return True
+        return False
+
+    def remove_item(self, item: Item) -> bool:
+        if item in self.items:
+            self.items.remove(item)
+            self.selected = 0
+            self.selected_item = self.items[self.selected] if self.items else None
+            if item == self.equipped_item:
+                self.equipped_item = None
+            if item == self.last_equiped:
+                self.last_equiped = None
+            return True
+        return False
+
+    def is_full(self) -> bool:
+        return len(self.items) >= self.space
+
+    def expand_space(self, amount: int):
+        self.space += amount
+
+    def __len__(self):
+        return len(self.items)
+
+    def __iter__(self):
+        return iter(self.items)
+
+    def __contains__(self, item):
+        return item in self.items
+
+    def select(self, index: int):
+        if 0 <= index < len(self.items):
+            self.selected = index
+            self.selected_item = self.items[self.selected]
+        else:
+            print(f"Invalid inventory index: {index}.") #debug
+        return self.selected, self.selected_item
+
+    def unequip(self):
+        self.last_equiped = self.equipped_item
+        self.equipped_item = None
+
+    def equip(self, item: Item):
+        if item in self.items and self.equipped_item != item:
+            self.unequip()
+            self.equipped_item = item
+        else:
+            print(f"{item.name} is not in the inventory.") #debug
+
+    
+class Projectile(Entity):
+    def __init__(self, name: str, texture: str, x: float, y: float, speed: float, direction: tuple, damage: int, expire_in: float, pierce: int = 1):
+        super().__init__(name, texture, x, y)
+        self.speed = speed
+        self.direction = direction  #normalized vector
+        self.damage = damage
+        self.expire_in = expire_in  #seconds 
+        self.pierce = pierce
+        self.active = True
+        self.elapsed_time = 0.0  
+
+    def expire(self):
+        self.active = False
+        print(f"{self.name} has expired.")  #debug
+
+    def update(self, dt: float):
+        self.elapsed_time += dt
+        if self.elapsed_time >= self.expire_in:
+            self.expire()
+        
+
+    def hit(self, target: Character):
+        if isinstance(target, Enemy) or isinstance(target, Player):
+            target.take_damage(self.damage)
+            print(f"{self.name} hit {target.name} for {self.damage} damage.")  #debug
+            self.pierce -= 1
+            if self.pierce <= 0:
+                self.expire()
+        else:
+            print(f"{self.name} cannot hit {target}.")  #debug
+
+    def aim(self, target: Character) -> tuple:
+        dx = target.x - self.x
+        dy = target.y - self.y
+        distance = math.sqrt(dx**2 + dy**2)
+        if distance == 0:
+            return (0, 0)
+        return (dx / distance, dy / distance)
+
+class HomingProjectile(Projectile):
+    def __init__(self, name: str, texture: str, x: float, y: float, speed: float, target: Character, damage: int, expire_in: float, pierce: int = 1):
+        super().__init__(name, texture, x, y, speed, (0, 0), damage, expire_in, pierce)
+        self.target = target
+
+    def update(self, dt: float):
+        if self.active and self.target is not None:
+            self.direction = self.aim(self.target)
+        super().update(dt)
+
 
 class Location(object):
     def __init__(self, name: str, description: str, exits: dict, items: list = None,
                  entities: list = None, scene: list = None, doors: dict = None, respawnEnemies: bool = False):
         self.name = name
         self.description = description
-        self.exits = exits                  # direction -> key of a place, you leave by walking off that edge
-        self.items = items if items else [] # items lying on the ground
-        self.entities = entities if entities else [] # NPCs, enemies, chests... standing on the map
+        self.exits = exits
+        self.items = items if items else []
+        self.entities = entities if entities else []
         self.scene = scene
-        self.doors = doors if doors else {} # (x, y) of a door tile (in tiles, like the scene) -> key of a place
+        self.doors = doors if doors else {}
         self.respawnEnemies = respawnEnemies 
 
 
@@ -332,9 +426,7 @@ class Quest(object):
         return True
 
 
-
 class Game(object):
-    """the whole game state - every action returns text for the UI to show"""
     def __init__(self, player: Player, locations: dict, start: str):
         self.player = player
         self.locations = locations 
@@ -405,7 +497,7 @@ class Game(object):
             text.append(f"{enemy.name} was defeated! +{enemy.xp} xp, +{enemy.gold} gold.")
             if player.gain_xp(enemy.xp):
                 text.append(f"Level up! You are now level {player.level}.")
-        return "\n".join(text) # also when it survives - without this E returned None and crashed
+        return "\n".join(text)
 
     def fightE2P(self, enemy) -> str:
         player = self.player
@@ -420,15 +512,14 @@ class Game(object):
         return "\n".join(text)
 
     def open(self, container) -> str:
-        """take everything out of a chest / barrel - what doesn't fit in the bag stays inside"""
         player = self.player
         if container.is_empty():
             return f"The {container.name.lower()} is empty."
         found = []
-        for item in list(container.items): # list() = a copy, because we remove from the real one
+        for item in list(container.inventory.items):
             if not player.add_to_inventory(item):
                 break
-            container.items.remove(item)
+            container.inventory.items.remove(item)
             found.append(item.name)
         if container.gold:
             player.balance += container.gold
@@ -440,13 +531,13 @@ class Game(object):
         if container.open_texture:
             container.texture = container.open_texture
         text = f"You opened the {container.name.lower()}: {', '.join(found)}."
-        if container.items:
+        if container.inventory.items:
             text += " Your bag is full, the rest stays inside."
         return text
 
-    def bag(self) -> str:
+    def inventory(self) -> str:
         items = ", ".join(item.name for item in self.player.inventory) or "empty"
-        text = [f"Bag ({len(self.player.inventory)}/{self.player.inventory_space}): {items}"]
+        text = [f"Bag ({len(self.player.inventory)}/{self.player.inventory.space}): {items}"]
         for quest in self.quests:
             text.append(f"Quest: {quest.name} - " + ("done" if quest.done else quest.description))
         return "\n".join(text)

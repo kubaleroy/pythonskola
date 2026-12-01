@@ -62,10 +62,7 @@ class Structures:
         [False, False, False],
         [True, False, True],
     ]
-    
-
-
 
 
 def getRandomLayout(width: int, height: int) -> list[str]:
-    
+    pass

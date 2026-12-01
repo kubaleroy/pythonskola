@@ -22,11 +22,11 @@ class ScalingEnemy(Enemy):
     TEXTURE = None
     LEVEL = 1             
     BASE = {"health": 10, "attack": 5, "defense": 5, "xp": 5, "gold": 1} 
-    PER_LEVEL = {"health": 2, "attack": 1, "defense": 1, "xp": 2, "gold": 1} # added for every level
+    PER_LEVEL = {"health": 2, "attack": 1, "defense": 1, "xp": 2, "gold": 1}
     LOOT_TABLE = []        
     AGRO_RANGE = 5
-    RANGE = 1              # attack range in tiles, 1 = when it touches you (2 would hit through a 1-tile wall)
-    CD = 1.5               # seconds between two hits
+    RANGE = 1
+    CD = 1.5
     CHASES = True       
     SPEED = 84
     def __init__(self, name: str = None, level: int = None, BASEloot: list = None, x: float = None, y: float = None,
@@ -63,7 +63,7 @@ class Slime(ScalingEnemy):
     BASE = {"health": 12, "attack": 6, "defense": 5, "xp": 6, "gold": 3}
     PER_LEVEL = {"health": 2, "attack": 1, "defense": 1, "xp": 2, "gold": 1}
     LOOT_TABLE = [(1, [goo])]
-    AGRO_RANGE = 8
+    AGRO_RANGE = 15
     CD = 2
     SPEED = 60
 
@@ -94,12 +94,12 @@ class Crab(ScalingEnemy):
     NAME = "Crab"
     TEXTURE = "crab"
     LEVEL = 4
-    CD = 3
+    CD = 1
     BASE = {"health": 13, "attack": 6, "defense": 4, "xp": 7, "gold": 6}
     PER_LEVEL = {"health": 3, "attack": 1, "defense": 1, "xp": 2, "gold": 1}
     LOOT_TABLE = [(1, [claw])]
-    AGRO_RANGE = 3
-    SPEED = 40
+    AGRO_RANGE = 13
+    SPEED = 60
 
 class Goblin(ScalingEnemy):       
     NAME = "Goblin"
@@ -108,8 +108,8 @@ class Goblin(ScalingEnemy):
     LEVEL = 4
     BASE = {"health": 14, "attack": 7, "defense": 5, "xp": 6, "gold": 10}
     PER_LEVEL = {"health": 3, "attack": 1, "defense": 1, "xp": 3, "gold": 3}
-    LOOT_TABLE = [(1, []), (4, [dagger])] # below level 4 only gold
-    AGRO_RANGE = 6
+    LOOT_TABLE = [(1, []), (4, [dagger])]
+    AGRO_RANGE = 9
     SPEED = 80
 
 class Skeleton(ScalingEnemy):      
@@ -120,7 +120,7 @@ class Skeleton(ScalingEnemy):
     BASE = {"health": 15, "attack": 7, "defense": 5, "xp": 10, "gold": 5}
     PER_LEVEL = {"health": 3, "attack": 1, "defense": 1, "xp": 3, "gold": 2}
     LOOT_TABLE = [(1, [bone])]
-    AGRO_RANGE = 5
+    AGRO_RANGE = 10
     SPEED = 70
 
 class Ghost(ScalingEnemy):        
@@ -131,7 +131,7 @@ class Ghost(ScalingEnemy):
     BASE = {"health": 10, "attack": 6, "defense": 10, "xp": 10, "gold": 2}
     PER_LEVEL = {"health": 2, "attack": 1, "defense": 2, "xp": 3, "gold": 1}
     LOOT_TABLE = [(1, [WhiteSheets])]
-    AGRO_RANGE = 7
+    AGRO_RANGE = 8
     SPEED = 90
 
 class KingSlime(ScalingEnemy):     
@@ -142,5 +142,5 @@ class KingSlime(ScalingEnemy):
     BASE = {"health": 40, "attack": 8, "defense": 6, "xp": 20, "gold": 20}
     PER_LEVEL = {"health": 5, "attack": 1, "defense": 1, "xp": 5, "gold": 5}
     LOOT_TABLE = [(1, [crown, goo])]
-    AGRO_RANGE = 6
+    AGRO_RANGE = 12
     SPEED = 40

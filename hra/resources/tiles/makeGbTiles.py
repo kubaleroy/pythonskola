@@ -1,18 +1,4 @@
-# Generator for gbTiles.png - 16x16 pixel tiles in the style of the old handheld RPGs
-#
-# Every tile is drawn as text, 1 character = 1 pixel:
-#   .  lightest     +  light     o  dark     #  darkest (outlines)     _  transparent
-#
-# A tile is a list of layers drawn on top of each other, and every layer has its own colors:
-#   "tree": [(grass, "grass"), (treeTop, "leaves"), (treeTrunk, "wood")]
-# so the same 4 characters are green in the leaves and brown in the trunk.
-#
-# Run:  python makeGbTiles.py
-#   -> gbTiles.png  (the tilesheet, 16x16 px per tile, no gaps)
-#   -> gbTiles.txt  (tile names, laid out in the same grid as the png, "-" = empty spot)
-#
-# You can also draw new tiles straight into gbTiles.png in any pixel editor (Aseprite, Piskel, ...)
-# and just add the name to gbTiles.txt - but running this script again overwrites both files.
+# .  lightest   +  light   o  dark   #  darkest   _  transparent
 
 from PIL import Image
 import math
@@ -21,14 +7,13 @@ import os
 tilesdir = os.path.dirname(__file__)
 tile = 16
 cols = 8
-shades = ".+o#" # position in a color list below: . = [0], + = [1], o = [2], # = [3]
+shades = ".+o#"
 
-classic = False # True = everything in the 4 greens of the original gameboy
+classic = False
 
-# 4 colors per material - mostly picked from forestTiles.png and wTiles.png
 colors = {
     "gameboy":    ["#e0f8d0", "#88c070", "#346856", "#081820"],
-    "grass":      ["#8ab45a", "#a8cc70", "#64903f", "#2a4a1e"], # . = the ground, + o = tufts and shadows
+    "grass":      ["#8ab45a", "#a8cc70", "#64903f", "#2a4a1e"],
     "tallGrass":  ["#c0e080", "#8ab45a", "#4f8a3a", "#1e3a1a"],
     "leaves":     ["#08c57f", "#029c76", "#007360", "#084242"],
     "wood":       ["#a8724e", "#84543a", "#67412c", "#3a251a"],
@@ -41,25 +26,28 @@ colors = {
     "wall":       ["#f4ead2", "#d8c4a0", "#a08868", "#4a3a2c"],
     "glass":      ["#d8f4f4", "#77b2b5", "#538284", "#233d3f"],
     "floor":      ["#e0b07a", "#c08a58", "#8a5a34", "#4a2e18"],
-    "redFlower":  ["#f0c840", "#f0c840", "#c83232", "#5a1414"], # + = middle, o = petals
+    "redFlower":  ["#f0c840", "#f0c840", "#c83232", "#5a1414"],
     "blueFlower": ["#f0c840", "#f0c840", "#2c5cb0", "#142850"],
-    "player":     ["#f8d8b0", "#d84848", "#5a3828", "#1e1418"], # skin, shirt, hair + pants, outline
-    "elder":      ["#f0d0b0", "#6a4ab0", "#d8d8e0", "#1e1418"], # same sprite as the player, other colors
-    # enemies
+    "player":     ["#f8d8b0", "#d84848", "#5a3828", "#1e1418"],
+    "elder":      ["#f0d0b0", "#6a4ab0", "#d8d8e0", "#1e1418"],
+    "guard":      ["#f0c8a0", "#3a8a8a", "#4a3a5a", "#1e1418"],
+    "shopkeeper": ["#f8d8b0", "#4a9a5a", "#6a4028", "#1e1418"],
+    "farmer":     ["#e8c098", "#4878c0", "#7a5030", "#1e1418"],
+    "villager":   ["#f8d8b8", "#d86a98", "#a85a30", "#1e1418"],
+    "kid":        ["#f8dcc0", "#e8a030", "#3a2a20", "#1e1418"],
+    "wizard":     ["#f0d0b0", "#3c5cc0", "#e8e8f0", "#1e1418"],
     "slime":      ["#c8f0a8", "#78d060", "#3a9a40", "#143818"],
     "bat":        ["#e0c8f8", "#8a64b8", "#563888", "#1c1030"],
     "bone":       ["#f8f4e8", "#d4ccb8", "#948c7c", "#2a2624"],
     "ghost":      ["#ffffff", "#d8e8f8", "#98b0d8", "#2c3450"],
     "goblin":     ["#c8e878", "#88c048", "#55882c", "#1c3010"],
     "crab":       ["#f8a888", "#e05038", "#a02c20", "#3c0c08"],
-    "redCap":     ["#fff0e8", "#e04838", "#a02820", "#3c0c08"], # . = white spots
-    # dungeon
+    "redCap":     ["#fff0e8", "#e04838", "#a02820", "#3c0c08"],
     "dungeonFloor": ["#7c8494", "#626a7a", "#454b58", "#24272f"],
     "brick":      ["#6a7ea4", "#536484", "#3c4a66", "#1a1e2c"],
     "wallTop":    ["#4a5670", "#363f54", "#262d3c", "#12141c"],
     "fire":       ["#fff8c0", "#f8c040", "#e86020", "#7a1808"],
     "magic":      ["#f4d8ff", "#c080f8", "#7a3cc0", "#2a1050"],
-    # items and effects
     "gold":       ["#fff4b0", "#f0c840", "#b8801c", "#4a3010"],
     "metal":      ["#f0f4fa", "#b0b8c8", "#6c7488", "#262a36"],
     "red":        ["#ff9a9a", "#e03040", "#a01828", "#400810"],
@@ -67,14 +55,13 @@ colors = {
     "smoke":      ["#ffffff", "#dcdce4", "#a4a4b4", "#5c5c6c"],
     "effect":     ["#ffffff", "#fff4a0", "#f8c040", "#a05010"],
 }
-uiPalette = ["#f4ead2", "#c8b08a", "#007360", "#1e2622"] # window colors for main.py
+uiPalette = ["#f4ead2", "#c8b08a", "#007360", "#1e2622"]
 if classic:
     uiPalette = colors["gameboy"]
 
 
-# ---------------------------------------------------------------- helpers
+# helpers
 def stamp(x, y, small):
-    """transparent tile with a small drawing put at x, y"""
     grid = [["_"] * tile for _ in range(tile)]
     for dy, row in enumerate(small):
         for dx, char in enumerate(row):
@@ -83,22 +70,18 @@ def stamp(x, y, small):
 
 
 def shift(art, dx):
-    """move a tile dx pixels to the right (wraps around) - used for animation frames"""
     return [row[-dx:] + row[:-dx] for row in art]
 
 
 def bob(art, dy=1):
-    """move a sprite dy pixels down - for "breathing" / floating animation frames"""
     return ["_" * tile] * dy + art[:tile - dy]
 
 
 def legs(art, rows):
-    """same sprite with the bottom rows (the legs) replaced - for walking frames"""
     return art[:tile - len(rows)] + rows
 
 
 def outline(mask):
-    """X = a filled shape -> filled with +, light . on its top/left edge, # outline around it"""
     def filled(x, y):
         return 0 <= x < tile and 0 <= y < tile and mask[y][x] == "X"
     rows = []
@@ -115,7 +98,39 @@ def outline(mask):
     return rows
 
 
-# ---------------------------------------------------------------- ground
+def mirror(art):
+    return [row[::-1] for row in art]
+
+
+def turn(art):
+    return ["".join(art[y][x] for y in range(tile)) for x in range(tile)]
+
+
+def shape(inside):
+    rows = []
+    for y in range(tile):
+        row = ""
+        for x in range(tile):
+            if inside(x, y):
+                if not inside(x - 1, y - 1):
+                    row += "."
+                elif not inside(x + 1, y + 1):
+                    row += "o"
+                else:
+                    row += "+"
+            elif any(inside(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                row += "#"
+            else:
+                row += "_"
+        rows.append(row)
+    return rows
+
+
+def ball(cx, cy, r):
+    return shape(lambda x, y: math.hypot(x - cx, y - cy) <= r)
+
+
+# ground
 grass = [
     "................",
     "................",
@@ -170,7 +185,6 @@ flowerGround = [
     "..+.+...........",
     "...o............",
 ]
-# 2 frames, swap them every ~0.5s and the flowers "twinkle"
 flowerA = ["_o_",
            "o+o",
            "_o_"]
@@ -231,7 +245,6 @@ sand = [
     "................",
     "......+.......+.",
 ]
-# one-way ledge, you can jump down over it but not climb up
 ledge = [
     "________________",
     "________________",
@@ -251,7 +264,7 @@ ledge = [
     "________________",
 ]
 
-# ---------------------------------------------------------------- objects (drawn on top of grass)
+# objects
 treeTop = [
     "_____######_____",
     "___##++.+++##___",
@@ -361,7 +374,7 @@ fence = [
 ]
 fenceShadow = stamp(2, 15, ["o__o____o__o"])
 
-# ---------------------------------------------------------------- water
+# water
 water = [
     "++++++++++++++++",
     "+..+++++++++++++",
@@ -383,8 +396,6 @@ water = [
 
 
 def shore(sides, inner=False):
-    """water tile with land on the given sides: t=top b=bottom l=left r=right.
-    inner=True -> only a small corner of land (for the inside corners of a lake)."""
     waterLayer, landLayer = [], []
     for y in range(tile):
         waterRow, landRow = "", ""
@@ -392,7 +403,7 @@ def shore(sides, inner=False):
             d = {"t": y, "b": tile - 1 - y, "l": x, "r": tile - 1 - x}
             dist = [d[s] for s in sides]
             d = max(dist) if inner else min(dist)
-            waterRow += "." if d == 5 else water[y][x] # light foam along the shore
+            waterRow += "." if d == 5 else water[y][x]
             if d < 4:
                 landRow += grass[y][x]
             elif d == 4:
@@ -404,7 +415,7 @@ def shore(sides, inner=False):
     return [(waterLayer, "water"), (landLayer, "grass")]
 
 
-# ---------------------------------------------------------------- house
+# house
 roof = [
     "+++#+++#+++#+++#",
     "ooo#ooo#ooo#ooo#",
@@ -446,7 +457,7 @@ roofEdge = roof[:8] + [
     "++++++++++++++++",
     "################",
 ] + ["________________"] * 5
-roofEdgeWall = ["________________"] * 11 + ["oooooooooooooooo"] + wall[:4] # shadow under the roof
+roofEdgeWall = ["________________"] * 11 + ["oooooooooooooooo"] + wall[:4]
 window = [
     "________________",
     "________________",
@@ -520,8 +531,7 @@ stairs = [
     "################",
 ]
 
-# ---------------------------------------------------------------- player (transparent sprites)
-# colors: . skin   + shirt   o hair and pants   # outline
+# player
 playerDown = [
     "_____######_____",
     "___##oooooo##___",
@@ -578,7 +588,6 @@ playerLeft = [
 ]
 playerRight = [row[::-1] for row in playerLeft]
 
-# walking = only the legs change; play them like: idle, walk1, idle, walk2, ...
 playerDownWalk1 = legs(playerDown, ["____#oo#####____",
                                     "____###_________"])
 playerDownWalk2 = legs(playerDown, ["____#####oo#____",
@@ -593,7 +602,91 @@ playerRightWalk1 = [row[::-1] for row in playerLeftWalk1]
 playerRightWalk2 = [row[::-1] for row in playerLeftWalk2]
 
 
-# ---------------------------------------------------------------- enemies (2 frames each)
+# npcs
+helmet = [
+    "_____######_____",
+    "___##.++++o##___",
+    "__#.+++++++oo#__",
+    "__#++++++++oo#__",
+    "_#oooooooooooo#_",
+] + ["________________"] * 11
+spearShaft = stamp(14, 3, ["o"] * 13)
+spearTip = stamp(13, 0, ["_#_",
+                         "#.#",
+                         "#+#",
+                         "_#_"])
+shopkeeper = playerDown[:8] + ["___#..oooo..#___"] + playerDown[9:]
+apron = stamp(5, 10, ["o....o",
+                      "......",
+                      ".....+",
+                      "++++++"])
+strawHat = [
+    "____########____",
+    "___#.++++++o#___",
+    "___#oooooooo#___",
+    "_#............#_",
+    "#++++++++++++oo#",
+    "__############__",
+] + ["________________"] * 10
+villager = [
+    "_____######_____",
+    "___##oooooo##___",
+    "__#oooooooooo#__",
+    "__#oo.ooooooo#__",
+    "_#oooooooooooo#_",
+    "_#o#........#o#_",
+    "_#o#..#..#..#o#_",
+    "_#o#..#..#..#o#_",
+    "_#o#........#o#_",
+    "_#oo########oo#_",
+    "_#o#++++++++#o#_",
+    "__#+#++++++#+#__",
+    "__#.#++++++#.#__",
+    "___#++++++++#___",
+    "___#oooooooo#___",
+    "____###__###____",
+]
+kid = ["________________"] * 4 + [
+    "_____######_____",
+    "____#oooooo#____",
+    "___#oo.ooooo#___",
+    "___#o......o#___",
+    "___#..#..#..#___",
+    "____#......#____",
+    "_____######_____",
+    "____#++++++#____",
+    "___#.#++++#.#___",
+    "____#oooooo#____",
+    "____#oo##oo#____",
+    "____###__###____",
+]
+wizard = ["________________"] * 6 + [
+    "__#..........#__",
+    "__#..#....#..#__",
+    "__#.oooooooo.#__",
+    "___#oooooooo#___",
+    "__#+#oooooo#+#__",
+    "__#+#+oooo+#+#__",
+    "__#.#++oo++#.#__",
+    "___#++++++++#___",
+    "___#++++++++#___",
+    "___##########___",
+]
+wizardHat = [
+    "_______###______",
+    "______#.+o#_____",
+    "______#++o#_____",
+    "_____#.+++o#____",
+    "____#.++++oo#___",
+    "_#oooooooooooo#_",
+] + ["________________"] * 10
+wizardStaff = stamp(14, 5, ["o"] * 11)
+wizardGem = stamp(13, 2, ["_#_",
+                          "#.#",
+                          "_#_"])
+
+
+# enemies
 slime1 = [
     "________________",
     "________________",
@@ -612,7 +705,7 @@ slime1 = [
     "___##########___",
     "________________",
 ]
-slime2 = [ # squished
+slime2 = [
     "________________",
     "________________",
     "________________",
@@ -635,7 +728,7 @@ crown = ["#__##__#",
          "#+.++.+#",
          "#++++++#",
          "########"]
-bat1 = [ # wings up
+bat1 = [
     "________________",
     "________________",
     "##____________##",
@@ -653,7 +746,7 @@ bat1 = [ # wings up
     "________________",
     "________________",
 ]
-bat2 = [ # wings down
+bat2 = [
     "________________",
     "________________",
     "________________",
@@ -709,7 +802,7 @@ ghost1 = [
     "______####______",
     "________________",
 ]
-ghost2 = bob(ghost1) # floats up and down
+ghost2 = bob(ghost1)
 goblin1 = [
     "________________",
     "_____######_____",
@@ -761,7 +854,7 @@ crab1 = [
     "__#_#_#__#_#_#__",
     "_#_#_#____#_#_#_",
 ]
-crab2 = crab1[:2] + [ # claws closed, legs moved
+crab2 = crab1[:2] + [
     "_###________###_",
     "#.++#______#.++#",
     "#+++#______#+++#",
@@ -798,7 +891,7 @@ mushroomFace = ["________________"] * 9 + [
 ]
 
 
-# ---------------------------------------------------------------- dungeon
+# dungeon
 dungeonFloor = [
     ".......o.......o",
     ".++++++o.++++++o",
@@ -817,7 +910,7 @@ dungeonFloor = [
     "+++o.++++++o.+++",
     "oooooooooooooooo",
 ]
-dungeonFloor2 = dungeonFloor[:1] + [ # cracked
+dungeonFloor2 = dungeonFloor[:1] + [
     ".++++++o.+#++++o",
     ".++++++o.++#+++o",
     ".++++++o.++#+++o",
@@ -846,7 +939,7 @@ brickWall = [
     "ooo#ooooooo#oooo",
     "################",
 ]
-wallTop = [ # the top of a wall seen from above, put it above brickWall
+wallTop = [
     "oooooooooooooooo",
     "o+ooooooooooo+oo",
     "oooooo+ooooooooo",
@@ -864,7 +957,7 @@ wallTop = [ # the top of a wall seen from above, put it above brickWall
     "................",
     "################",
 ]
-wallFill = wallTop[:14] + ["oooooooooooooooo", # same without the edge - for the sides of a room
+wallFill = wallTop[:14] + ["oooooooooooooooo",
                            "ooooooooo+oooooo"]
 torchCup = stamp(5, 7, ["######",
                         "_#oo#_"])
@@ -979,12 +1072,11 @@ chestOpen = [
     "_##############_",
 ] + chest[7:]
 chestOpenGold = stamp(2, 5, ["____________",
-                             "_.+o.+o_.+o_"]) # coins inside
+                             "_.+o.+o_.+o_"])
 chestOpenGold = [a if a.strip("_") else b for a, b in zip(chestOpenGold, chestLock)]
 
 
 def portal(phase):
-    """round swirly portal - phase 0 and 1 are the 2 animation frames"""
     rows = []
     for y in range(tile):
         row = ""
@@ -997,13 +1089,13 @@ def portal(phase):
             elif d < 1.6:
                 row += "."
             else:
-                swirl = math.atan2(y - 7.5, x - 7.5) / math.pi + d / 4 + phase / 2 # 2 spiral arms
+                swirl = math.atan2(y - 7.5, x - 7.5) / math.pi + d / 4 + phase / 2
                 row += "+" if math.floor(swirl * 2) % 2 == 0 else "o"
         rows.append(row)
     return rows
 
 
-# ---------------------------------------------------------------- items (icons for the bag / lying on the ground)
+# items
 swordBlade = [
     "_____________##_",
     "____________#..#",
@@ -1220,7 +1312,7 @@ goo = ["________________"] * 7 + [
 ]
 
 
-# ---------------------------------------------------------------- effects
+# effects
 fireball = ["________________"] * 4 + [
     "______####______",
     "_____#..++#_____",
@@ -1230,6 +1322,38 @@ fireball = ["________________"] * 4 + [
     "_____#+ooo#_____",
     "______####______",
 ] + ["________________"] * 5
+
+arrowShaft = ["________________"] * 6 + [
+    "____########____",
+    "____++++++++____",
+    "____oooooooo____",
+    "____########____",
+] + ["________________"] * 6
+arrowHead = stamp(11, 5, ["##___",
+                          "#.##_",
+                          "#..+#",
+                          "#+oo#",
+                          "#o##_",
+                          "##___"])
+arrowFeathers = stamp(1, 4, ["##___",
+                             "#+#__",
+                             "_#+#_",
+                             "__#+#",
+                             "__#o#",
+                             "_#o#_",
+                             "#o#__",
+                             "##___"])
+arrowRight = [(arrowShaft, "wood"), (arrowHead, "metal"), (arrowFeathers, "red")]
+sparkle = ["_._",
+           ".+.",
+           "_._"]
+bone = stamp(2, 4, ["_##______##_",
+                    "#..#____#.+#",
+                    "#.+######++#",
+                    "_#........#_",
+                    "#+o######oo#",
+                    "#oo#____#oo#",
+                    "_##______##_"])
 spark = [
     "________________",
     "_______#________",
@@ -1250,7 +1374,6 @@ spark = [
 ]
 
 
-# quest markers above NPCs: ! = has a quest for you, ? = quest running (grey) / done, go back (yellow)
 exclaimMask = [
     "________________",
     "_______XX_______",
@@ -1276,13 +1399,12 @@ questionMask = [
 
 
 def slash():
-    """sword swing arc - the space between two circles"""
     rows = []
     for y in range(tile):
         row = ""
         for x in range(tile):
-            outer = 8.5 - math.hypot(x - 4.5, y - 7.5) # > 0 inside the big circle
-            inner = math.hypot(x + 0.5, y - 7.5) - 8.5 # > 0 outside the small circle
+            outer = 8.5 - math.hypot(x - 4.5, y - 7.5)
+            inner = math.hypot(x + 0.5, y - 7.5) - 8.5
             edge = min(outer, inner)
             row += "_" if edge < 0 else "+" if edge < 1 else "."
         rows.append(row)
@@ -1290,7 +1412,6 @@ def slash():
 
 
 def puffs(circles):
-    """smoke cloud made of circles (x, y, radius)"""
     def inside(x, y):
         return any(math.hypot(x - cx, y - cy) <= r for cx, cy, r in circles)
     rows = []
@@ -1299,20 +1420,20 @@ def puffs(circles):
         for x in range(tile):
             if inside(x, y):
                 if not inside(x, y + 1.5):
-                    row += "o"   # bottom = shadow
+                    row += "o"
                 elif not inside(x - 1.5, y - 1.5):
-                    row += "."   # top left = light
+                    row += "."
                 else:
                     row += "+"
             elif any(inside(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                row += "#"       # outline
+                row += "#"
             else:
                 row += "_"
         rows.append(row)
     return rows
 
 
-# ---------------------------------------------------------------- all tiles
+# all tiles
 art = {
     "grass":     [(grass, "grass")],
     "grass2":    [(grass2, "grass")],
@@ -1332,7 +1453,6 @@ art = {
     "stairs": [(stairs, "stone")],
     "pine":   [(grass, "grass"), (pineShadow, "grass"), (pineTop, "leaves"), (pineTrunk, "wood")],
 
-    # shoreTop = land on top, water below ... etc.
     "shoreTop":           shore("t"),
     "shoreBottom":        shore("b"),
     "shoreLeft":          shore("l"),
@@ -1367,7 +1487,13 @@ art = {
     "playerRightWalk2": [(playerRightWalk2, "player")],
     "elder":            [(playerDown, "elder")],
 
-    # enemies - name1, name2 = animation frames
+    "guard":      [(playerDown, "guard"), (helmet, "metal"), (spearShaft, "wood"), (spearTip, "metal")],
+    "shopkeeper": [(shopkeeper, "shopkeeper"), (apron, "wall")],
+    "farmer":     [(playerDown, "farmer"), (strawHat, "sand")],
+    "villager":   [(villager, "villager")],
+    "kid":        [(kid, "kid")],
+    "wizard":     [(wizard, "wizard"), (wizardHat, "magic"), (wizardStaff, "wood"), (wizardGem, "magic")],
+
     "slime1":     [(slime1, "slime")],
     "slime2":     [(slime2, "slime")],
     "bat1":       [(bat1, "bat")],
@@ -1385,7 +1511,6 @@ art = {
     "kingSlime1": [(slime1, "slime"), (stamp(4, 0, crown), "gold")],
     "kingSlime2": [(slime2, "slime"), (stamp(4, 2, crown), "gold")],
 
-    # dungeon - transparent ones (crate, barrel, chest, portal) go on top of a floor
     "dungeonFloor":  [(dungeonFloor, "dungeonFloor")],
     "dungeonFloor2": [(dungeonFloor2, "dungeonFloor"), (moss, "grass")],
     "brickWall":     [(brickWall, "brick")],
@@ -1402,7 +1527,6 @@ art = {
     "portal1":       [(portal(0), "magic")],
     "portal2":       [(portal(1), "magic")],
 
-    # items
     "sword":      [(swordBlade, "metal"), (swordGrip, "wood"), (swordGuard, "gold")],
     "stick":      [(stick, "wood")],
     "bow":        [(bow, "wood"), (bowString, "metal")],
@@ -1415,14 +1539,24 @@ art = {
     "ring":       [(ringBand, "gold"), (ringGem, "red")],
     "goo":        [(goo, "slime")],
 
-    # effects
     "fireball": [(fireball, "fire")],
     "slash":    [(slash(), "effect")],
     "spark":    [(spark, "effect")],
     "poof1":    [(puffs([(7.5, 8.5, 3.5), (4.5, 10, 2.5), (10.5, 10, 2.5)]), "smoke")],
     "poof2":    [(puffs([(4, 5, 2.5), (11.5, 4.5, 2), (3.5, 11.5, 2), (11.5, 11, 2.5)]), "smoke")],
 
-    # quest markers - frame 2 is 1 pixel lower, so they bob up and down
+    "arrowRight": arrowRight,
+    "arrowLeft":  [(mirror(rows), material) for rows, material in arrowRight],
+    "arrowDown":  [(turn(rows), material) for rows, material in arrowRight],
+    "arrowUp":    [(turn(rows)[::-1], material) for rows, material in arrowRight],
+    "magicBolt1": [(ball(7.5, 7.5, 3.2), "magic"), (stamp(2, 2, sparkle), "magic"), (stamp(11, 11, sparkle), "magic")],
+    "magicBolt2": [(ball(7.5, 7.5, 2.7), "magic"), (stamp(11, 2, sparkle), "magic"), (stamp(2, 11, sparkle), "magic")],
+    "boneSpin1":  [(bone, "bone")],
+    "boneSpin2":  [(turn(bone), "bone")],
+    "pebble":     [(ball(7.5, 8, 2.6), "stone")],
+    "slimeShot":  [(ball(8, 8.5, 3), "slime"), (stamp(3, 6, ["##", "#+", "##"]), "slime")],
+    "iceShard":   [(shape(lambda x, y: abs(x - 7.5) / 6 + abs(y - 7.5) / 2.6 <= 1), "blue")],
+
     "questNew1":   [(outline(exclaimMask), "gold")],
     "questNew2":   [(bob(outline(exclaimMask)), "gold")],
     "questWait1":  [(outline(questionMask), "metal")],
@@ -1431,7 +1565,6 @@ art = {
     "questReady2": [(bob(outline(questionMask)), "gold")],
 }
 
-# where each tile goes in the png ("-" = leave empty)
 layout = [
     ["grass", "grass2", "flowers1", "flowers2", "tallGrass", "path", "sand", "ledge"],
     ["tree", "rock", "sign", "fence", "water1", "water2", "stairs", "pine"],
@@ -1449,6 +1582,9 @@ layout = [
     ["sword", "stick", "bow", "staff", "potionRed", "potionBlue", "coin", "key"],
     ["heart", "ring", "goo", "fireball", "slash", "spark", "poof1", "poof2"],
     ["questNew1", "questNew2", "questWait1", "questWait2", "questReady1", "questReady2", "-", "-"],
+    ["guard", "shopkeeper", "farmer", "villager", "kid", "wizard", "-", "-"],
+    ["arrowRight", "arrowLeft", "arrowUp", "arrowDown", "magicBolt1", "magicBolt2", "boneSpin1", "boneSpin2"],
+    ["pebble", "slimeShot", "iceShard", "-", "-", "-", "-", "-"],
 ]
 
 
@@ -1463,7 +1599,7 @@ def drawTile(layers):
         palette = colors["gameboy"] if classic else colors[material]
         for y, row in enumerate(rows):
             for x, char in enumerate(row):
-                if char != "_": # later layers paint over earlier ones
+                if char != "_":
                     im.putpixel((x, y), hexToRgb(palette[shades.index(char)]) + (255,))
     return im
 

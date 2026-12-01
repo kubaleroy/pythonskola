@@ -12,3 +12,6 @@ crate               barrel              chest               chestOpen           
 sword               stick               bow                 staff               potionRed           potionBlue          coin                key
 heart               ring                goo                 fireball            slash               spark               poof1               poof2
 questNew1           questNew2           questWait1          questWait2          questReady1         questReady2         -                   -
+guard               shopkeeper          farmer              villager            kid                 wizard              -                   -
+arrowRight          arrowLeft           arrowUp             arrowDown           magicBolt1          magicBolt2          boneSpin1           boneSpin2
+pebble              slimeShot           iceShard            -                   -                   -                   -                   -
