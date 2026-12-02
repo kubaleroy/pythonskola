@@ -14,4 +14,6 @@ heart               ring                goo                 fireball            
 questNew1           questNew2           questWait1          questWait2          questReady1         questReady2         -                   -
 guard               shopkeeper          farmer              villager            kid                 wizard              -                   -
 arrowRight          arrowLeft           arrowUp             arrowDown           magicBolt1          magicBolt2          boneSpin1           boneSpin2
-pebble              slimeShot           iceShard            -                   -                   -                   -                   -
+pebble              slimeShot           iceShard            pellets             muzzleFlash         -                   -                   -
+pistol              revolver            rifle               shotgun             blaster             ammo                -                   -
+bulletRight         bulletLeft          bulletUp            bulletDown          laserRight          laserLeft           laserUp             laserDown

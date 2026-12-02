@@ -162,7 +162,6 @@ class Player(Character):
                     explored.append((x, y+1))
             helperpos.append(newHelperPos)
         return emptyAgro
-        
 
 class Enemy(Character):
     def __init__(self, name: str, health: int, attack: int, defense: int, level: int = 1,
@@ -180,10 +179,79 @@ class Enemy(Character):
         self.cd = CD
         self.cd_counter = 0
         self.attack_range = attack_range
+        self.radnomCd = 1
+        self.randomCdcounter = 0
+        self.randomCache = 0
+        self.idle_for = 0
+        self.walk_for = randint(1, 5)
+        self.walked_for = 0
+        self.chase_cache = None
+        self.idle_time = randint(1, 5)
 
     def move(self, dx: float, dy: float):
         self.x += dx
         self.y += dy
+
+    def rand(self, dt) -> int:
+        self.randomCdcounter += dt
+        if self.randomCdcounter >= self.radnomCd:
+            self.randomCdcounter = 0
+            self.randomCache = randint(0, 3)
+        return self.randomCache
+
+    def update_idle(self, dt):
+        self.idle_for += dt
+
+    def update_idle_walk(self, dt):
+        self.walked_for += dt
+        if self.walked_for >= self.walk_for:
+            self.walked_for = 0
+            return True
+        return False
+
+    def reset_idle(self):
+        self.idle_for = 0
+
+class Projectile(Entity):
+    def __init__(self, name: str, texture: str, x: float, y: float, speed: float, direction: tuple, damage: int, expire_in: float, pierce: int = 1, owner: Character = None):
+        super().__init__(name, texture, x, y)
+        self.speed = speed
+        self.direction = direction  #normalized vector
+        self.damage = damage
+        self.expire_in = expire_in  #seconds 
+        self.pierce = pierce
+        self.active = True
+        self.owner = owner
+        self.elapsed_time = 0.0  
+
+    def expire(self):
+        self.active = False
+        print(f"{self.name} has expired.")  #debug
+
+    def update(self, dt: float):
+        self.elapsed_time += dt
+        if self.elapsed_time >= self.expire_in:
+            self.expire()
+        
+
+    def hit(self, target: Character):
+        if isinstance(target, Enemy) or isinstance(target, Player):
+            target.take_damage(self.damage)
+            print(f"{self.name} hit {target.name} for {self.damage} damage.")  #debug
+            self.pierce -= 1
+            if self.pierce <= 0:
+                self.expire()
+        else:
+            print(f"{self.name} cannot hit {target}.")  #debug
+
+    def aim(self, target: Character) -> tuple:
+        dx = target.x - self.x
+        dy = target.y - self.y
+        distance = math.sqrt(dx**2 + dy**2)
+        if distance == 0:
+            return (0, 0)
+        return (dx / distance, dy / distance)
+
 
 class NPC(Character):
     def __init__(self, name: str, conversations: list, quest=None, texture: str = None, x: float = None, y: float = None):
@@ -215,31 +283,49 @@ class Container(BlockEntity):
 
 class Item(object):
     def __init__(self, name: str, description: str, value: int, sellable: bool = True, 
-                 usable: bool = False, effect: callable = None):
+                 usable: bool = False, effect: callable = None, equippable: bool = False):
         self.name = name
         self.description = description
         self.value = value    
         self.sellable = sellable
         self.usable = usable
         self.effect = effect
+        self.equippable = equippable
 
 class Weapon(Item):
     def __init__(self, name: str, description: str, value: int, damage: int, 
-                 sellable: bool = True, usable: bool = False, effect: callable = None, durability: int = 100):
-        super().__init__(name, description, value, sellable, usable, effect)
+                 sellable: bool = True, usable: bool = False, effect: callable = None, durability: int = 100, equippable: bool = True, projectile: Projectile = None):
+        super().__init__(name, description, value, sellable, usable, effect, equippable)
         self.damage = damage
         self.durability = durability
+        self.projectile = projectile
 
-class LongRangeWeapon(Weapon):
-    def __init__(self, name: str, description: str, value: int, damage: int, range: int,
-                 sellable: bool = True, usable: bool = False, effect: callable = None, durability: int = 100):
-        super().__init__(name, description, value, damage, sellable, usable, effect, durability)
-        self.range = range
+    def get_projectile(self, x: float, y: float, direction: tuple, owner: Character) -> Projectile:
+        if self.projectile is not None:
+            return Projectile(
+                name=self.projectile.name, texture=self.projectile.texture, x=x, y=y,
+                direction=direction, owner=owner, speed=self.projectile.speed, damage=self.projectile.damage,
+                expire_in=self.projectile.expire_in, pierce=self.projectile.pierce
+            )
+        return None
+
+
+
+class Gun(Weapon):
+    def __init__(self, name: str, description: str, value: int, damage: int, ammo_capacity: int,
+                 sellable: bool = True, usable: bool = False, effect: callable = None, durability: int = 100, equippable: bool = True, projectile: Projectile = None):
+        super().__init__(name, description, value, damage, sellable, usable, effect, durability, equippable, projectile)
+        self.ammo_capacity = ammo_capacity
+        self.current_ammo = ammo_capacity
+
+    def reload(self):
+        self.current_ammo = self.ammo_capacity
+
 
 class Potion(Item):
     def __init__(self, name: str, description: str, value: int,
-                 sellable: bool = True, usable: bool = True, effect: callable = None):
-        super().__init__(name, description, value, sellable, usable, effect)
+                 sellable: bool = True, usable: bool = True, effect: callable = None, equippable: bool = False):
+        super().__init__(name, description, value, sellable, usable, effect, equippable)
 
     def use(self, target):
         if self.usable and self.effect is not None:
@@ -258,9 +344,12 @@ class Inventory(object):
         self.selected_item = self.items[self.selected] if self.items else None
         self.equipped_item = None
         self.last_equiped = None
+        self.equipped_item_index = None
+        self.last_equiped_index = None
 
     def select_from_tuple(self, indexMove: tuple, gridsize: int) :
         indmove = indexMove[0] + indexMove[1] * gridsize
+        self.update_equipped()
         if 0 <= self.selected + indmove < len(self.items):
             self.selected += indmove
             self.selected_item = self.items[self.selected]
@@ -272,6 +361,18 @@ class Inventory(object):
             return True
         return False
 
+    def update_equipped(self):
+        if self.equipped_item not in self.items:
+            self.equipped_item = None
+            self.equipped_item_index = None
+        else:
+            self.equipped_item_index = self.items.index(self.equipped_item)
+        if self.last_equiped not in self.items:
+            self.last_equiped = None
+            self.last_equiped_index = None
+        else:
+            self.last_equiped_index = self.items.index(self.last_equiped)
+
     def remove_item(self, item: Item) -> bool:
         if item in self.items:
             self.items.remove(item)
@@ -279,8 +380,11 @@ class Inventory(object):
             self.selected_item = self.items[self.selected] if self.items else None
             if item == self.equipped_item:
                 self.equipped_item = None
+                self.equipped_item_index = None
             if item == self.last_equiped:
                 self.last_equiped = None
+                self.last_equiped_index = None
+            self.update_equipped()
             return True
         return False
 
@@ -310,53 +414,18 @@ class Inventory(object):
     def unequip(self):
         self.last_equiped = self.equipped_item
         self.equipped_item = None
+        self.last_equiped_index = self.equipped_item_index
+        self.equipped_item_index = None
 
     def equip(self, item: Item):
         if item in self.items and self.equipped_item != item:
             self.unequip()
             self.equipped_item = item
+            self.equipped_item_index = self.items.index(item)
         else:
             print(f"{item.name} is not in the inventory.") #debug
 
     
-class Projectile(Entity):
-    def __init__(self, name: str, texture: str, x: float, y: float, speed: float, direction: tuple, damage: int, expire_in: float, pierce: int = 1):
-        super().__init__(name, texture, x, y)
-        self.speed = speed
-        self.direction = direction  #normalized vector
-        self.damage = damage
-        self.expire_in = expire_in  #seconds 
-        self.pierce = pierce
-        self.active = True
-        self.elapsed_time = 0.0  
-
-    def expire(self):
-        self.active = False
-        print(f"{self.name} has expired.")  #debug
-
-    def update(self, dt: float):
-        self.elapsed_time += dt
-        if self.elapsed_time >= self.expire_in:
-            self.expire()
-        
-
-    def hit(self, target: Character):
-        if isinstance(target, Enemy) or isinstance(target, Player):
-            target.take_damage(self.damage)
-            print(f"{self.name} hit {target.name} for {self.damage} damage.")  #debug
-            self.pierce -= 1
-            if self.pierce <= 0:
-                self.expire()
-        else:
-            print(f"{self.name} cannot hit {target}.")  #debug
-
-    def aim(self, target: Character) -> tuple:
-        dx = target.x - self.x
-        dy = target.y - self.y
-        distance = math.sqrt(dx**2 + dy**2)
-        if distance == 0:
-            return (0, 0)
-        return (dx / distance, dy / distance)
 
 class HomingProjectile(Projectile):
     def __init__(self, name: str, texture: str, x: float, y: float, speed: float, target: Character, damage: int, expire_in: float, pierce: int = 1):
@@ -380,6 +449,15 @@ class Location(object):
         self.scene = scene
         self.doors = doors if doors else {}
         self.respawnEnemies = respawnEnemies 
+
+    def get_free_tiles(self) -> list:
+        taken = [(int(e.x // 16), int(e.y // 16)) for e in self.entities if e.x is not None]
+        free_tiles = []
+        for rowindex, row in enumerate(self.scene):
+            for colindex, tile in enumerate(row):
+                if tile in Tile.entity_spawnable and (colindex, rowindex) not in taken:
+                    free_tiles.append((colindex, rowindex))
+        return free_tiles
 
 
 class Shop(Location):
@@ -534,11 +612,4 @@ class Game(object):
         if container.inventory.items:
             text += " Your bag is full, the rest stays inside."
         return text
-
-    def inventory(self) -> str:
-        items = ", ".join(item.name for item in self.player.inventory) or "empty"
-        text = [f"Bag ({len(self.player.inventory)}/{self.player.inventory.space}): {items}"]
-        for quest in self.quests:
-            text.append(f"Quest: {quest.name} - " + ("done" if quest.done else quest.description))
-        return "\n".join(text)
 

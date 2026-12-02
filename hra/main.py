@@ -17,6 +17,7 @@ from resources.tiles.makeGbTiles import uiPalette as palette
 from Classes import *
 from resources.enemies.eClasses import *
 from places import player, locations, start
+from random import randint, choice
 from PIL import Image, ImageTk
 
 emptyScene = [",,,,,,,,,,"] * 9 # placeholder
@@ -246,24 +247,52 @@ class App(ctk.CTk):
         if not enemy.agro:
             return
         agro = self.agroLevels
+        enemy.update_idle(dt)
+        top3 = []
         width, height = len(agro), len(agro[0])
+        speedMultiplier = 1.0
         tx, ty = self.feet_tile(enemy)
         if not (0 <= tx < width and 0 <= ty < height) or enemy.agro_range > agro[tx][ty]:
-            return
-        best, target = agro[tx][ty], None
-        for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]:
-            nx, ny = tx + dx, ty + dy
-            if not (0 <= nx < width and 0 <= ny < height):
-                continue
-            if dx and dy and (self.grid[nx][ty] in tiles.gbSolid or self.grid[tx][ny] in tiles.gbSolid):
-                continue
-            if agro[nx][ny] > best:
-                best, target = agro[nx][ny], (nx * tile, ny * tile)
-        if target is None:
-            return
+            if enemy.idle_for > enemy.idle_time:
+                enemy.reset_idle()
+                enemy.chase_cache = choice(self.game.current.get_free_tiles())
+                target = (enemy.chase_cache[0]*tile, enemy.chase_cache[1]*tile)
+                speedMultiplier = 0.5
+            elif enemy.chase_cache is not None:
+                if enemy.update_idle_walk(dt):
+                    enemy.reset_idle()
+                    enemy.chase_cache = None
+                    return
+                enemy.reset_idle()
+                target = (enemy.chase_cache[0]*tile, enemy.chase_cache[1]*tile)
+                speedMultiplier = 0.5
+            else:
+                return
+        else:
+            enemy.reset_idle()
+            enemy.chase_cache = None
+            best, target = agro[tx][ty], None
+            for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]:
+                nx, ny = tx + dx, ty + dy
+                if not (0 <= nx < width and 0 <= ny < height):
+                    continue
+                if dx and dy and (self.grid[nx][ty] in tiles.gbSolid or self.grid[tx][ny] in tiles.gbSolid):
+                    continue
+                if agro[nx][ny] >= best:
+                    top3.append((agro[nx][ny], (nx * tile, ny * tile)))
+                    if len(top3) > 3:
+                        top3.pop(0)
+                    best, target = agro[nx][ny], (nx * tile, ny * tile)
+            if target is None:
+                return
+            rint = enemy.rand(dt)
+            if rint < len(top3) and top3:
+                target = top3[rint][1]
         dx, dy = target[0] - enemy.x, target[1] - enemy.y
         distance = math.sqrt(dx ** 2 + dy ** 2)
-        step = min(enemy.speed * dt, distance)
+        step = min(enemy.speed * dt * speedMultiplier, distance)
+        if distance == 0:
+            return
         mx, my = dx / distance * step, dy / distance * step
         moved = False
         if mx and not self.blocked(enemy.x + mx, enemy.y, 0, enemy):
@@ -594,16 +623,20 @@ class App(ctk.CTk):
             x = left + pad + (i % c) * (size + gap)   
             y = top + pad + (i // c) * (size + gap) + title_space  
             canvas.create_rectangle(x, y, x + size, y + size, fill=palette[1], tags="inventory")
+            if i == inventory.equipped_item_index and inventory.owner == self.game.player:
+                canvas.create_rectangle(x, y, x + size, y + size,outline="#ff0000", width=max(1, ps), fill="#7b0000", stipple="gray50", tags="inventory")
             if i < len(inventory.items):
                 picture = self.image(self.item_texture(inventory.items[i]), scale=ps)
-                canvas.create_image(x + ps, y + ps, image=picture, anchor="nw", tags="inventory")
+                canvas.create_image(x, y, image=picture, anchor="nw", tags="inventory")
             if i >= inventory.space:
                 canvas.create_rectangle(x, y, x + size, y + size, fill=palette[3], stipple="gray50", tags="inventory")
             if i == inventory.selected:
                 canvas.create_rectangle(x, y, x + size, y + size, outline=palette[0], width=max(1, ps), tags="inventory")
+            
         if inventory.owner == self.game.player:
             canvas.create_text(left + w / 2, top + pad + 2 * ps, text=f"{inventory.owner.name}'s Inventory", font=self.labelFont, fill=palette[0], tags="inventory")
             canvas.create_text(left + w - quest_window_space/2, top + pad + 2 * ps, text="Active Quests", font=self.labelFont, fill=palette[0], tags="inventory")
+            
             helpp = 0
             for i, quest in enumerate(self.game.quests):
                 if quest.done:
@@ -612,7 +645,7 @@ class App(ctk.CTk):
                     helpp += 1
                     quest_text = f"{quest.name}: {quest.description}"
                     canvas.create_text(left + w - quest_window_space/2, top + pad + helpp * 20 * ps-10*ps, text=quest_text, font=self.textFont, fill=palette[0], anchor="n", width=quest_window_space - 4 * ps, tags="inventory")
-            canvas.create_text(left + pad, top + h - description_space + 2 * ps, text=f"{inventory.selected_item.name}: {inventory.selected_item.description}\nValue: {inventory.selected_item.value}" if inventory.selected_item else "No item selected", font=self.textFont, fill=palette[0], anchor="nw", width=w - 2 * pad, tags="inventory")
+        canvas.create_text(left + pad, top + h - description_space + 2 * ps, text=f"{inventory.selected_item.name}: {inventory.selected_item.description}\nValue: {inventory.selected_item.value}" if inventory.selected_item else "No item selected", font=self.textFont, fill=palette[0], anchor="nw", width=w - 2 * pad, tags="inventory")
         canvas.tag_raise("inventory")
             
     def close_inventory(self):
@@ -639,6 +672,18 @@ class App(ctk.CTk):
             if nearby:
                 text, function = self.interaction(nearby[0])
                 self.do(function, nearby[0])
+        elif key == "e" and self.inventoryOpen:
+            inventory = self.currentInventory
+            if inventory.selected_item:
+                if inventory.owner == player:
+                    if inventory.selected_item.equippable and inventory.selected_item is not inventory.equipped_item:
+                        inventory.equip(inventory.selected_item)
+                        self.draw_inventory()
+                    elif inventory.selected_item is inventory.equipped_item:
+                        inventory.unequip()
+                        self.draw_inventory()
+                    if inventory.selected_item.usable:
+                        self.do(game.use, inventory.selected_item)
         elif key == "q":
             usable = [item for item in player.inventory if item.usable]
             if usable:

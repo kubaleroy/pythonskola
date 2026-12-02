@@ -5,8 +5,7 @@ from resources.tiles.tiles import gbTile as tile
 from random import randint, choice, sample
 from resources.levels.mazes import getMaze
 
-player = Player("Hero", inventory=[], conversations=[], health=30, attack=10, defense=10,
-                inventory_space=8, balance=20, max_health=30, maxAgroLevel=20)
+
 
 # items
 stick = Weapon("Stick", "Better than nothing.", value=8, damage=15)
@@ -17,7 +16,8 @@ inventory_upgrade = Potion("Bag upgrade", "Increases your inventory space by 2."
 # quests
 lost_ring = Quest("Lost ring", "Find the elder's ring somewhere by the lake.", required_item="Old ring",
                   reward_gold=30, reward_xp=10, reward_item=copy(potion))
-
+player = Player("Hero", inventory=[stick, stick, stick, potion, inventory_upgrade], conversations=[], health=30, attack=10, defense=10,
+                inventory_space=8, balance=20, max_health=30, maxAgroLevel=20)
 # entities
 elder = NPC("Elder", ["Ah, hello there!", "Slimes live in the forest up north.", "Watch out for the crab by the lake."],
             quest=lost_ring, texture="elder", x=7 * tile, y=6 * tile)

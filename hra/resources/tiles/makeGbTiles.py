@@ -52,6 +52,7 @@ colors = {
     "metal":      ["#f0f4fa", "#b0b8c8", "#6c7488", "#262a36"],
     "red":        ["#ff9a9a", "#e03040", "#a01828", "#400810"],
     "blue":       ["#a8e0ff", "#3c8ce0", "#2050a8", "#0c1c48"],
+    "laser":      ["#ffffff", "#ff8a8a", "#e02838", "#500818"],
     "smoke":      ["#ffffff", "#dcdce4", "#a4a4b4", "#5c5c6c"],
     "effect":     ["#ffffff", "#fff4a0", "#f8c040", "#a05010"],
 }
@@ -1311,6 +1312,95 @@ goo = ["________________"] * 7 + [
     "________________",
 ]
 
+# guns
+empty = "________________"
+pistolMetal = [empty] * 3 + [
+    "___##______##___",
+    "__############__",
+    "__#..........#__",
+    "__#++++++++++#__",
+    "__#oooooooooo#__",
+    "__############__",
+    "_______#o_#_____",
+    "________###_____",
+] + [empty] * 5
+pistolGrip = [empty] * 9 + [
+    "__#++o#_________",
+    "__#++o#_________",
+    "_#++o#__________",
+    "_#++o#__________",
+    "_#####__________",
+] + [empty] * 2
+revolverMetal = [empty] * 3 + [
+    "__##____________",
+    "___#####______#_",
+    "___#...#########",
+    "___#+++#......o#",
+    "___#ooo#########",
+    "___#####________",
+    "______#o_#______",
+    "_______###______",
+] + [empty] * 5
+revolverGrip = [empty] * 8 + [
+    "__#+o#__________",
+    "__#+o#__________",
+    "_#+o#___________",
+    "_#+o#___________",
+    "#+o#____________",
+    "####____________",
+] + [empty] * 2
+rifleMetal = [empty] * 3 + [
+    "_______######___",
+    "_______#.++o#___",
+    "_______######_#_",
+    "_________#######",
+    "_________......#",
+    "_________#######",
+] + [empty] * 7
+rifleWood = [empty] * 6 + [
+    "__#######_______",
+    "_#+++++++#______",
+    "#++++oooo#______",
+    "#+oo#_#++++o#___",
+    "#oo#___######___",
+    "####____________",
+] + [empty] * 4
+shotgunMetal = [empty] * 5 + [
+    "________########",
+    "________#......#",
+    "________#oooooo#",
+    "________########",
+] + [empty] * 7
+shotgunWood = [empty] * 6 + [
+    "___######_______",
+    "__#++++++#______",
+    "_#+++oooo#______",
+    "#++oo#__#+++++o#",
+    "#+o#____########",
+    "###_____________",
+] + [empty] * 4
+blasterBody = ball(6, 6.5, 3.6)
+blasterBarrel = stamp(10, 5, ["#####",
+                              "#.+.#",
+                              "#o+o#",
+                              "#####"])
+blasterGrip = stamp(3, 10, ["#++o#",
+                            "#+o#_",
+                            "#+o#_",
+                            "####_"])
+blasterGem = stamp(5, 5, ["##", "#."])
+bulletTip = ["_##_",
+             "#..#"]
+bulletCase = ["####",
+              "#.+#",
+              "#.+#",
+              "#.o#",
+              "#.o#",
+              "#+o#",
+              "####"]
+ammoTips = [stamp(x, y, bulletTip) for x, y in ((2, 4), (6, 3), (10, 4))]
+ammoCases = [stamp(x, y + 2, bulletCase) for x, y in ((2, 4), (6, 3), (10, 4))]
+
 
 # effects
 fireball = ["________________"] * 4 + [
@@ -1354,6 +1444,32 @@ bone = stamp(2, 4, ["_##______##_",
                     "#+o######oo#",
                     "#oo#____#oo#",
                     "_##______##_"])
+bulletRight = [empty] * 6 + [
+    "____#####_______",
+    "____#...+##_____",
+    "____#++oo+o#____",
+    "____#oooo##_____",
+    "____#####_______",
+] + [empty] * 5
+bulletTrail = stamp(1, 7, ["_..",
+                           "...",
+                           "_.."])
+laserRight = [empty] * 6 + [
+    "___###########__",
+    "__#oo+++......#_",
+    "__#oo+++......#_",
+    "___###########__",
+] + [empty] * 6
+pellets = shape(lambda x, y: any(math.hypot(x - cx, y - cy) <= 1.1 for cx, cy in ((5, 6), (10, 7), (7, 10))))
+
+
+def flash(x, y):
+    dx, dy = x - 4, y - 7.5
+    if math.hypot(dx, dy) <= 2.2:
+        return True
+    return (abs(dy) <= 0.6 and 0 <= dx <= 10) or any(abs(dy - dx * k) <= 0.6 and 0 < dx <= 6 for k in (0.75, -0.75))
+
+
 spark = [
     "________________",
     "_______#________",
@@ -1538,6 +1654,12 @@ art = {
     "heart":      [(heart, "red")],
     "ring":       [(ringBand, "gold"), (ringGem, "red")],
     "goo":        [(goo, "slime")],
+    "pistol":     [(pistolMetal, "metal"), (pistolGrip, "wood")],
+    "revolver":   [(revolverMetal, "metal"), (revolverGrip, "wood")],
+    "rifle":      [(rifleMetal, "metal"), (rifleWood, "wood")],
+    "shotgun":    [(shotgunMetal, "metal"), (shotgunWood, "wood")],
+    "blaster":    [(blasterBody, "metal"), (blasterBarrel, "laser"), (blasterGrip, "stone"), (blasterGem, "laser")],
+    "ammo":       [(case, "gold") for case in ammoCases] + [(tip, "metal") for tip in ammoTips],
 
     "fireball": [(fireball, "fire")],
     "slash":    [(slash(), "effect")],
@@ -1556,6 +1678,16 @@ art = {
     "pebble":     [(ball(7.5, 8, 2.6), "stone")],
     "slimeShot":  [(ball(8, 8.5, 3), "slime"), (stamp(3, 6, ["##", "#+", "##"]), "slime")],
     "iceShard":   [(shape(lambda x, y: abs(x - 7.5) / 6 + abs(y - 7.5) / 2.6 <= 1), "blue")],
+    "bulletRight": [(bulletTrail, "smoke"), (bulletRight, "gold")],
+    "bulletLeft":  [(mirror(bulletTrail), "smoke"), (mirror(bulletRight), "gold")],
+    "bulletDown":  [(turn(bulletTrail), "smoke"), (turn(bulletRight), "gold")],
+    "bulletUp":    [(turn(bulletTrail)[::-1], "smoke"), (turn(bulletRight)[::-1], "gold")],
+    "laserRight":  [(laserRight, "laser")],
+    "laserLeft":   [(mirror(laserRight), "laser")],
+    "laserDown":   [(turn(laserRight), "laser")],
+    "laserUp":     [(turn(laserRight)[::-1], "laser")],
+    "pellets":     [(pellets, "metal")],
+    "muzzleFlash": [(shape(flash), "fire")],
 
     "questNew1":   [(outline(exclaimMask), "gold")],
     "questNew2":   [(bob(outline(exclaimMask)), "gold")],
@@ -1584,7 +1716,9 @@ layout = [
     ["questNew1", "questNew2", "questWait1", "questWait2", "questReady1", "questReady2", "-", "-"],
     ["guard", "shopkeeper", "farmer", "villager", "kid", "wizard", "-", "-"],
     ["arrowRight", "arrowLeft", "arrowUp", "arrowDown", "magicBolt1", "magicBolt2", "boneSpin1", "boneSpin2"],
-    ["pebble", "slimeShot", "iceShard", "-", "-", "-", "-", "-"],
+    ["pebble", "slimeShot", "iceShard", "pellets", "muzzleFlash", "-", "-", "-"],
+    ["pistol", "revolver", "rifle", "shotgun", "blaster", "ammo", "-", "-"],
+    ["bulletRight", "bulletLeft", "bulletUp", "bulletDown", "laserRight", "laserLeft", "laserUp", "laserDown"],
 ]
 
 
