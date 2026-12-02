@@ -287,7 +287,7 @@ class App(ctk.CTk):
                 return
             rint = enemy.rand(dt)
             if rint < len(top3) and top3:
-                target = top3[rint][1]
+                target = top3[-1-rint][1]
         dx, dy = target[0] - enemy.x, target[1] - enemy.y
         distance = math.sqrt(dx ** 2 + dy ** 2)
         step = min(enemy.speed * dt * speedMultiplier, distance)

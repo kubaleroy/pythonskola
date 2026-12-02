@@ -196,7 +196,9 @@ class Enemy(Character):
         self.randomCdcounter += dt
         if self.randomCdcounter >= self.radnomCd:
             self.randomCdcounter = 0
-            self.randomCache = randint(0, 3)
+            self.randomCache = randint(0, 2)
+            if randint(0, 1) == 1:
+                self.randomCache = 0
         return self.randomCache
 
     def update_idle(self, dt):
