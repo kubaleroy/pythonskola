@@ -1,8 +1,9 @@
 from copy import copy
-from Classes import Player, Enemy, NPC, Container, Item, Weapon, Potion, Location, Shop, Quest
-from resources.enemies.eClasses import Slime, Bat, Mushroom, Crab, Goblin, Skeleton, Ghost, KingSlime
+from Classes import *
+from resources.enemies.eClasses import *
 from resources.tiles.tiles import gbTile as tile
 from random import randint, choice, sample
+from resources.tiles.textures import *
 from resources.levels.mazes import getMaze
 
 
@@ -16,7 +17,10 @@ inventory_upgrade = Potion("Bag upgrade", "Increases your inventory space by 2."
 # quests
 lost_ring = Quest("Lost ring", "Find the elder's ring somewhere by the lake.", required_item="Old ring",
                   reward_gold=30, reward_xp=10, reward_item=copy(potion))
-player = Player("Hero", inventory=[stick, stick, stick, potion, inventory_upgrade], conversations=[], health=30, attack=10, defense=10,
+shotgun_ammo = Projectile("Shotgun ammo", damage=0, speed=200, pierce=2, expire_in=10, texture=Textures.BULLETRIGHT, x=0, y=0, direction=(0,0))
+shotgun = Gun("Shotgun", "A powerful close-range weapon.", value=100, damage=50, ammo_capacity=5, shoots=5, projectile=shotgun_ammo, texture="shotgun", spread=1)
+
+player = Player("Hero", inventory=[shotgun, potion, inventory_upgrade], conversations=[], health=30, attack=10, defense=10,
                 inventory_space=8, balance=20, max_health=30, maxAgroLevel=20)
 # entities
 elder = NPC("Elder", ["Ah, hello there!", "Slimes live in the forest up north.", "Watch out for the crab by the lake."],

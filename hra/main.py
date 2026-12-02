@@ -96,6 +96,7 @@ class App(ctk.CTk):
         self.respawnAreas = {} 
         self.inventoryOpen = False
         self.currentInventory = None
+        self.projectiles = {}
 
         self.write("WASD / arrows = walk,  E = talk / fight / open\nQ = drink a potion,  B = bag\n\n"
                    f"{game.current.name}\n{game.current.description}")
@@ -103,15 +104,18 @@ class App(ctk.CTk):
         self.refresh()
         self.after(10, self.tick)
 
-    def image(self, name, scale=None, hurt=False) -> ImageTk.PhotoImage:
+    def image(self, name, scale=None, hurt=False, angle=0) -> ImageTk.PhotoImage:
         scale = scale or self.pixelscale
-        key = (name, scale, hurt)
+        key = (name, scale, hurt, angle)
         if key not in self.images:
-            picture = tiles.getTile(name, scale)
-            if hurt:
-                red = Image.blend(picture, Image.new("RGBA", picture.size, hurtColor), 0.6)
-                red.putalpha(picture.getchannel("A")) 
-                picture = red
+            if angle != 0:
+                picture = tiles.getTile(name, 1).rotate(angle, resample=Image.NEAREST).resize((tile*scale, tile*scale), Image.NEAREST)
+            else:
+                picture = tiles.getTile(name, scale)
+                if hurt:
+                    red = Image.blend(picture, Image.new("RGBA", picture.size, hurtColor), 0.6)
+                    red.putalpha(picture.getchannel("A")) 
+                    picture = red
             self.images[key] = ImageTk.PhotoImage(picture)
         return self.images[key]
     
@@ -144,6 +148,7 @@ class App(ctk.CTk):
         self.entities = {}
         self.plates = {}
         self.markers = {}
+        self.projectiles = {}
         if place.respawnEnemies and place not in self.respawnAreas.keys():
             self.respawnAreas[place] = [copy(entity) for entity in place.entities if isinstance(entity, Enemy)]
         if place.respawnEnemies and place in self.respawnAreas.keys() and len(place.entities) < 1:
@@ -355,6 +360,7 @@ class App(ctk.CTk):
                 break
 
         self.draw_player()
+        self.canvas.tag_raise("projectile")
         self.check_pickups()
         self.dodge_corner()
         if idleStep != self.idleStep:
@@ -366,6 +372,7 @@ class App(ctk.CTk):
             self.lastNearby = nearby
             self.refresh()
         self.expire_corner()
+        self.move_projectiles(dt)
         self.canvas.tag_raise("inventory") 
         self.after(10, self.tick)
 
@@ -592,6 +599,40 @@ class App(ctk.CTk):
                 self.fullBag = touching
                 self.write("Your bag is full.")
 
+
+    def place_projectile(self, projectile):
+        ps = self.pixelscale
+        x, y = int(projectile.x * ps), int(projectile.y * ps)
+        if projectile not in self.projectiles:
+            direction = projectile.direction
+            angle = -round(math.degrees(math.atan2(direction[1], direction[0]))/15)*15
+            self.projectiles[projectile] = self.canvas.create_image(x, y, anchor="nw", tags="projectile", image=self.image(self.item_texture(projectile), angle=angle, scale=(ps*3)//4))
+        else:
+            self.canvas.coords(self.projectiles[projectile], x, y)
+        
+
+    def move_projectiles(self, dt):
+        ps = self.pixelscale
+        loop = self.projectiles.copy()
+        for projectile in loop.keys():
+            if not projectile.active:
+                self.canvas.delete(self.projectiles[projectile])
+                del self.projectiles[projectile] 
+                continue
+            projectile.update(dt)
+            e = self.entities.copy()
+            for entity in e:
+                if isinstance(entity, Enemy) and entity.health > 0:
+                    distance = math.sqrt((projectile.x - entity.x) ** 2 + (projectile.y - entity.y) ** 2)
+                    if distance < 8:
+                        self.do(lambda: self.game.shootP2E(entity, projectile), None, quiet=True)
+            if int((projectile.y + 8) // tile) < 0 or int((projectile.y + 8) // tile) >= len(self.grid[0]) or \
+               int((projectile.x + 8) // tile) < 0 or int((projectile.x + 8) // tile) >= len(self.grid):
+                projectile.expire()
+            elif self.grid[int((projectile.x + 8) // tile)][int((projectile.y + 8) // tile)] in tiles.gbSolid:
+                projectile.expire()
+            self.canvas.coords(self.projectiles[projectile], int(projectile.x * ps), int(projectile.y * ps))
+
     def open_inventory(self, inventory):
         self.inventoryOpen = True
         self.currentInventory = inventory
@@ -654,6 +695,19 @@ class App(ctk.CTk):
         canvas = self.canvas
         canvas.delete("inventory")
 
+
+    def get_closest_enemy(self):
+        player = self.player
+        closest_enemy = None
+        closest_distance = 90000
+        for entity in self.entities:
+            if isinstance(entity, Enemy):
+                distance = math.sqrt((entity.x - player.x) ** 2 + (entity.y - player.y) ** 2)
+                if distance < closest_distance:
+                    closest_distance = distance
+                    closest_enemy = entity
+        return closest_enemy
+
     def key(self, event, down):
         key = event.keysym.lower()
         if down:
@@ -695,6 +749,21 @@ class App(ctk.CTk):
                 self.close_inventory()
             else:
                 self.open_inventory(player.inventory)
+        elif key == "escape" and self.inventoryOpen:
+            self.close_inventory()
+        elif key == "r" and isinstance(player.inventory.equipped_item, Gun):
+            player.inventory.equipped_item.reload()
+            #add redraw of ammo count later
+        elif key == "f" and isinstance(player.inventory.equipped_item, Gun):
+            gun = player.inventory.equipped_item
+            if gun.current_ammo > 0:
+                closest_enemy = self.get_closest_enemy()
+                if closest_enemy is None:
+                    direction = keymap.get(self.facing.lower(), (0, -1))
+                else:
+                    direction = gun.aim(closest_enemy, player)  
+                for projectile in gun.shoot_projectiles(direction=direction, owner=player):
+                    self.place_projectile(projectile)
         elif self.inventoryOpen and key in keymap.keys():
             slots = max(math.ceil(math.sqrt(self.currentInventory.space))**2, 25)
             gridsize = math.ceil(math.sqrt(slots))

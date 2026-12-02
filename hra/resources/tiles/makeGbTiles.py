@@ -53,6 +53,12 @@ colors = {
     "red":        ["#ff9a9a", "#e03040", "#a01828", "#400810"],
     "blue":       ["#a8e0ff", "#3c8ce0", "#2050a8", "#0c1c48"],
     "laser":      ["#ffffff", "#ff8a8a", "#e02838", "#500818"],
+    "shotYellow": ["#ffffff", "#fff27a", "#ffa12e", "#6a2a00"],
+    "shotRed":    ["#ffffff", "#ff8aa0", "#ff2050", "#50001a"],
+    "shotBlue":   ["#ffffff", "#8af4ff", "#28a0ff", "#08246a"],
+    "shotGreen":  ["#ffffff", "#b4ff8a", "#38d038", "#0a4010"],
+    "shotPurple": ["#ffffff", "#f0a0ff", "#b040ff", "#36086a"],
+    "shotOrange": ["#ffffff", "#ffd070", "#ff6a1a", "#5a1400"],
     "smoke":      ["#ffffff", "#dcdce4", "#a4a4b4", "#5c5c6c"],
     "effect":     ["#ffffff", "#fff4a0", "#f8c040", "#a05010"],
 }
@@ -129,6 +135,38 @@ def shape(inside):
 
 def ball(cx, cy, r):
     return shape(lambda x, y: math.hypot(x - cx, y - cy) <= r)
+
+
+def energy(dist, core=0.4):
+    rows = []
+    for y in range(tile):
+        row = ""
+        for x in range(tile):
+            d = dist(x, y)
+            if d <= core:
+                row += "."
+            elif d <= 0.7:
+                row += "+"
+            elif d <= 1:
+                row += "o"
+            elif any(dist(x + dx, y + dy) <= 1 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                row += "#"
+            else:
+                row += "_"
+        rows.append(row)
+    return rows
+
+
+def orb(cx, cy, r):
+    return lambda x, y: math.hypot(x - cx, y - cy) / r
+
+
+def drop(cx, cy, front, back, h):
+    return lambda x, y: math.hypot((x - cx) / (front if x >= cx else back), (y - cy) / h)
+
+
+def beam(x0, x1, cy, h):
+    return lambda x, y: math.hypot(max(x0 - x, 0, x - x1) / h, (y - cy) / h)
 
 
 # ground
@@ -1403,16 +1441,6 @@ ammoCases = [stamp(x, y + 2, bulletCase) for x, y in ((2, 4), (6, 3), (10, 4))]
 
 
 # effects
-fireball = ["________________"] * 4 + [
-    "______####______",
-    "_____#..++#_____",
-    "____#..+++o#____",
-    "____#.+++oo#____",
-    "____#++++oo#____",
-    "_____#+ooo#_____",
-    "______####______",
-] + ["________________"] * 5
-
 arrowShaft = ["________________"] * 6 + [
     "____########____",
     "____++++++++____",
@@ -1444,23 +1472,9 @@ bone = stamp(2, 4, ["_##______##_",
                     "#+o######oo#",
                     "#oo#____#oo#",
                     "_##______##_"])
-bulletRight = [empty] * 6 + [
-    "____#####_______",
-    "____#...+##_____",
-    "____#++oo+o#____",
-    "____#oooo##_____",
-    "____#####_______",
-] + [empty] * 5
-bulletTrail = stamp(1, 7, ["_..",
-                           "...",
-                           "_.."])
-laserRight = [empty] * 6 + [
-    "___###########__",
-    "__#oo+++......#_",
-    "__#oo+++......#_",
-    "___###########__",
-] + [empty] * 6
-pellets = shape(lambda x, y: any(math.hypot(x - cx, y - cy) <= 1.1 for cx, cy in ((5, 6), (10, 7), (7, 10))))
+bullet = energy(drop(9, 7.5, 3, 5.5, 2.2), core=0.45)
+laser = energy(beam(3, 12, 7.5, 2.2), core=0.5)
+pellets = energy(lambda x, y: min(orb(cx, cy, 1.9)(x, y) for cx, cy in ((5, 5.5), (10.5, 7), (6.5, 10.5))))
 
 
 def flash(x, y):
@@ -1661,7 +1675,7 @@ art = {
     "blaster":    [(blasterBody, "metal"), (blasterBarrel, "laser"), (blasterGrip, "stone"), (blasterGem, "laser")],
     "ammo":       [(case, "gold") for case in ammoCases] + [(tip, "metal") for tip in ammoTips],
 
-    "fireball": [(fireball, "fire")],
+    "fireball": [(energy(drop(9, 7.5, 3.2, 6, 3)), "shotOrange")],
     "slash":    [(slash(), "effect")],
     "spark":    [(spark, "effect")],
     "poof1":    [(puffs([(7.5, 8.5, 3.5), (4.5, 10, 2.5), (10.5, 10, 2.5)]), "smoke")],
@@ -1671,23 +1685,31 @@ art = {
     "arrowLeft":  [(mirror(rows), material) for rows, material in arrowRight],
     "arrowDown":  [(turn(rows), material) for rows, material in arrowRight],
     "arrowUp":    [(turn(rows)[::-1], material) for rows, material in arrowRight],
-    "magicBolt1": [(ball(7.5, 7.5, 3.2), "magic"), (stamp(2, 2, sparkle), "magic"), (stamp(11, 11, sparkle), "magic")],
-    "magicBolt2": [(ball(7.5, 7.5, 2.7), "magic"), (stamp(11, 2, sparkle), "magic"), (stamp(2, 11, sparkle), "magic")],
     "boneSpin1":  [(bone, "bone")],
     "boneSpin2":  [(turn(bone), "bone")],
     "pebble":     [(ball(7.5, 8, 2.6), "stone")],
-    "slimeShot":  [(ball(8, 8.5, 3), "slime"), (stamp(3, 6, ["##", "#+", "##"]), "slime")],
-    "iceShard":   [(shape(lambda x, y: abs(x - 7.5) / 6 + abs(y - 7.5) / 2.6 <= 1), "blue")],
-    "bulletRight": [(bulletTrail, "smoke"), (bulletRight, "gold")],
-    "bulletLeft":  [(mirror(bulletTrail), "smoke"), (mirror(bulletRight), "gold")],
-    "bulletDown":  [(turn(bulletTrail), "smoke"), (turn(bulletRight), "gold")],
-    "bulletUp":    [(turn(bulletTrail)[::-1], "smoke"), (turn(bulletRight)[::-1], "gold")],
-    "laserRight":  [(laserRight, "laser")],
-    "laserLeft":   [(mirror(laserRight), "laser")],
-    "laserDown":   [(turn(laserRight), "laser")],
-    "laserUp":     [(turn(laserRight)[::-1], "laser")],
-    "pellets":     [(pellets, "metal")],
-    "muzzleFlash": [(shape(flash), "fire")],
+    "slimeShot":   [(energy(orb(8, 8, 3.3)), "shotGreen")],
+    "iceShard":    [(energy(lambda x, y: abs(x - 7.5) / 6 + abs(y - 7.5) / 2.6), "shotBlue")],
+    "magicBolt1":  [(energy(orb(7.5, 7.5, 3.6)), "shotPurple"), (stamp(2, 2, sparkle), "shotPurple"), (stamp(11, 11, sparkle), "shotPurple")],
+    "magicBolt2":  [(energy(orb(7.5, 7.5, 3.1)), "shotPurple"), (stamp(11, 2, sparkle), "shotPurple"), (stamp(2, 11, sparkle), "shotPurple")],
+    "bulletRight": [(bullet, "shotYellow")],
+    "bulletLeft":  [(mirror(bullet), "shotYellow")],
+    "bulletDown":  [(turn(bullet), "shotYellow")],
+    "bulletUp":    [(turn(bullet)[::-1], "shotYellow")],
+    "laserRight":  [(laser, "shotRed")],
+    "laserLeft":   [(mirror(laser), "shotRed")],
+    "laserDown":   [(turn(laser), "shotRed")],
+    "laserUp":     [(turn(laser)[::-1], "shotRed")],
+    "pellets":     [(pellets, "shotYellow")],
+    "muzzleFlash": [(shape(flash), "shotYellow")],
+    "orbRed1":     [(energy(orb(7.5, 7.5, 3.5)), "shotRed")],
+    "orbRed2":     [(energy(orb(7.5, 7.5, 3.0)), "shotRed")],
+    "orbBlue1":    [(energy(orb(7.5, 7.5, 3.5)), "shotBlue")],
+    "orbBlue2":    [(energy(orb(7.5, 7.5, 3.0)), "shotBlue")],
+    "orbGreen1":   [(energy(orb(7.5, 7.5, 3.5)), "shotGreen")],
+    "orbGreen2":   [(energy(orb(7.5, 7.5, 3.0)), "shotGreen")],
+    "orbPurple1":  [(energy(orb(7.5, 7.5, 3.5)), "shotPurple")],
+    "orbPurple2":  [(energy(orb(7.5, 7.5, 3.0)), "shotPurple")],
 
     "questNew1":   [(outline(exclaimMask), "gold")],
     "questNew2":   [(bob(outline(exclaimMask)), "gold")],
@@ -1717,6 +1739,7 @@ layout = [
     ["guard", "shopkeeper", "farmer", "villager", "kid", "wizard", "-", "-"],
     ["arrowRight", "arrowLeft", "arrowUp", "arrowDown", "magicBolt1", "magicBolt2", "boneSpin1", "boneSpin2"],
     ["pebble", "slimeShot", "iceShard", "pellets", "muzzleFlash", "-", "-", "-"],
+    ["orbRed1", "orbRed2", "orbBlue1", "orbBlue2", "orbGreen1", "orbGreen2", "orbPurple1", "orbPurple2"],
     ["pistol", "revolver", "rifle", "shotgun", "blaster", "ammo", "-", "-"],
     ["bulletRight", "bulletLeft", "bulletUp", "bulletDown", "laserRight", "laserLeft", "laserUp", "laserDown"],
 ]
@@ -1750,4 +1773,17 @@ if __name__ == "__main__":
     with open(os.path.join(tilesdir, "gbTiles.txt"), "w") as f:
         for line in layout:
             f.write("".join(n.ljust(width) for n in line).rstrip() + "\n")
-    print("saved gbTiles.png + gbTiles.txt")
+
+    names = []
+    for line in layout:
+        for name in line:
+            if name == "-": continue
+            base = name.rstrip("0123456789")
+            if base != name and base not in names and base not in art:
+                names.append(base)  # orbRed1, orbRed2 -> ORBRED for animations
+            names.append(name)
+    with open(os.path.join(tilesdir, "textures.py"), "w") as f:
+        f.write("# made by makeGbTiles.py, dont edit\n\nclass Textures:\n")
+        for name in names:
+            f.write(f"    {name.upper()} = \"{name}\"\n")
+    print("saved gbTiles.png + gbTiles.txt + textures.py")

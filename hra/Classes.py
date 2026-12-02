@@ -225,6 +225,7 @@ class Projectile(Entity):
         self.active = True
         self.owner = owner
         self.elapsed_time = 0.0  
+        self.hits = []
 
     def expire(self):
         self.active = False
@@ -234,17 +235,23 @@ class Projectile(Entity):
         self.elapsed_time += dt
         if self.elapsed_time >= self.expire_in:
             self.expire()
+        self.x += self.direction[0] * self.speed * dt
+        self.y += self.direction[1] * self.speed * dt
         
 
     def hit(self, target: Character):
-        if isinstance(target, Enemy) or isinstance(target, Player):
-            target.take_damage(self.damage)
+        if self.owner == target:
+            return  # Prevent hitting the owner
+        if (isinstance(target, Enemy) or isinstance(target, Player)) and target not in self.hits:
+            self.hits.append(target)
             print(f"{self.name} hit {target.name} for {self.damage} damage.")  #debug
             self.pierce -= 1
             if self.pierce <= 0:
                 self.expire()
+                return True
         else:
             print(f"{self.name} cannot hit {target}.")  #debug
+        return True
 
     def aim(self, target: Character) -> tuple:
         dx = target.x - self.x
@@ -285,19 +292,21 @@ class Container(BlockEntity):
 
 class Item(object):
     def __init__(self, name: str, description: str, value: int, sellable: bool = True, 
-                 usable: bool = False, effect: callable = None, equippable: bool = False):
+                 usable: bool = False, effect: callable = None, equippable: bool = False, texture: str = None):
         self.name = name
         self.description = description
         self.value = value    
         self.sellable = sellable
         self.usable = usable
         self.effect = effect
+        self.texture = texture
         self.equippable = equippable
 
 class Weapon(Item):
     def __init__(self, name: str, description: str, value: int, damage: int, 
-                 sellable: bool = True, usable: bool = False, effect: callable = None, durability: int = 100, equippable: bool = True, projectile: Projectile = None):
-        super().__init__(name, description, value, sellable, usable, effect, equippable)
+                 sellable: bool = True, usable: bool = False, effect: callable = None, durability: int = 100, 
+                 equippable: bool = True, projectile: Projectile = None, texture: str = None):
+        super().__init__(name, description, value, sellable, usable, effect, equippable, texture)
         self.damage = damage
         self.durability = durability
         self.projectile = projectile
@@ -306,7 +315,7 @@ class Weapon(Item):
         if self.projectile is not None:
             return Projectile(
                 name=self.projectile.name, texture=self.projectile.texture, x=x, y=y,
-                direction=direction, owner=owner, speed=self.projectile.speed, damage=self.projectile.damage,
+                direction=direction, owner=owner, speed=self.projectile.speed, damage=self.damage,
                 expire_in=self.projectile.expire_in, pierce=self.projectile.pierce
             )
         return None
@@ -315,13 +324,49 @@ class Weapon(Item):
 
 class Gun(Weapon):
     def __init__(self, name: str, description: str, value: int, damage: int, ammo_capacity: int,
-                 sellable: bool = True, usable: bool = False, effect: callable = None, durability: int = 100, equippable: bool = True, projectile: Projectile = None):
-        super().__init__(name, description, value, damage, sellable, usable, effect, durability, equippable, projectile)
+                 sellable: bool = True, usable: bool = False, effect: callable = None, durability: int = 100, 
+                 equippable: bool = True, projectile: Projectile = None, shoots: int = 1, spread: float = 0.1, texture: str = None):
+        super().__init__(name, description, value, damage, sellable, usable, effect, durability, equippable, projectile, texture)
         self.ammo_capacity = ammo_capacity
         self.current_ammo = ammo_capacity
+        self.shoots = shoots
+        self.spread = spread
 
     def reload(self):
         self.current_ammo = self.ammo_capacity
+        return None
+
+    def aim(self, target: Character, owner: Character) -> tuple:
+        if target is None:
+            return None
+        dx = target.x - owner.x
+        dy = target.y - owner.y
+        distance = math.sqrt(dx**2 + dy**2)
+        if distance == 0:
+            return (0, 0)
+        return (dx / distance, dy / distance)
+
+    def get_spread_direction(self, base_direction: tuple) -> tuple:
+        angle = math.atan2(base_direction[1], base_direction[0])
+        spread_angle = (random() - 0.5) * self.spread
+        new_angle = angle + spread_angle
+        return (math.cos(new_angle), math.sin(new_angle))
+
+    def shoot_projectiles(self,direction: tuple, owner: Character) -> list[Projectile]:
+        if direction == (0, 0) or self.projectile is None or direction is None:
+            print(f"{self.name} cannot shoot without a valid direction or projectile.")  #debug
+            return []
+        if self.current_ammo <= 0:
+            print(f"{self.name} is out of ammo!")  #debug
+            return []
+        projectiles = []
+        for _ in range(self.shoots):
+            spread_direction = self.get_spread_direction(direction)
+            projectile = self.get_projectile(owner.x, owner.y, spread_direction, owner)
+            if projectile:
+                projectiles.append(projectile)
+        self.current_ammo -= 1
+        return projectiles
 
 
 class Potion(Item):
@@ -430,8 +475,8 @@ class Inventory(object):
     
 
 class HomingProjectile(Projectile):
-    def __init__(self, name: str, texture: str, x: float, y: float, speed: float, target: Character, damage: int, expire_in: float, pierce: int = 1):
-        super().__init__(name, texture, x, y, speed, (0, 0), damage, expire_in, pierce)
+    def __init__(self, name: str, texture: str, x: float, y: float, speed: float, target: Character, damage: int, expire_in: float, pierce: int = 1, owner: Character = None):
+        super().__init__(name, texture, x, y, speed, (0, 0), damage, expire_in, pierce, owner)
         self.target = target
 
     def update(self, dt: float):
@@ -575,6 +620,24 @@ class Game(object):
             player.kills.append(enemy.name)
             player.balance += enemy.gold
             text.append(f"{enemy.name} was defeated! +{enemy.xp} xp, +{enemy.gold} gold.")
+            if player.gain_xp(enemy.xp):
+                text.append(f"Level up! You are now level {player.level}.")
+        return "\n".join(text)
+
+    def shootP2E(self, enemy, projectile) -> str:
+        player = self.player
+        weapon = player.get_weapon()
+        if weapon is None:
+            return "You have no weapon equipped."
+        if not projectile.hit(enemy): return 
+        damage, crit = enemy.get_attacked(player, projectile)
+        text = [f"You hit {enemy.name} for {damage}." + (" Critical hit!" if crit else "")]
+        if enemy.health <= 0:
+            self.current.entities.remove(enemy)
+            self.current.items += enemy.loot
+            player.kills.append(enemy.name)
+            player.balance += enemy.gold
+            text = [f"{enemy.name} was defeated! +{enemy.xp} xp, +{enemy.gold} gold."]
             if player.gain_xp(enemy.xp):
                 text.append(f"Level up! You are now level {player.level}.")
         return "\n".join(text)

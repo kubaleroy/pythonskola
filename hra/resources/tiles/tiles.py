@@ -119,7 +119,6 @@ class Tile:
     HOUSE_TEXTURES = [FENCE, ROOF, ROOF_EDGE, WALL, WINDOW, DOOR, FLOOR_WOOD, STAIRS]
     LAKE_TEXTURES = [WATER, SHORE_TOP_LEFT, SHORE_TOP, SHORE_TOP_RIGHT, SHORE_LEFT, SHORE_RIGHT, SHORE_BOTTOM_LEFT, SHORE_BOTTOM, SHORE_BOTTOM_RIGHT]
     entity_spawnable = GRASS + GRASS2 + FLOWERS1 + TALL_GRASS + PATH + SAND + FLOOR_WOOD + DUNGEON_FLOOR + DUNGEON_FLOOR2
-    
 
 def getGrid(rows: list) -> list:
     return [[row[x] for row in rows] for x in range(len(rows[0]))]
