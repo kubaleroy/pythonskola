@@ -251,6 +251,7 @@ class Projectile(Entity):
                 return True
         else:
             print(f"{self.name} cannot hit {target}.")  #debug
+            return False
         return True
 
     def aim(self, target: Character) -> tuple:
@@ -281,7 +282,7 @@ class Container(BlockEntity):
     def __init__(self, name: str, items: list = None, gold: int = 0, texture: str = "chest",
                  x: float = None, y: float = None, open_texture: str = None, space: int = 20):
         super().__init__(name, texture, x, y)
-        self.inventory = Inventory(name=name, items=items, space=space)
+        self.inventory = Inventory(name=name, items=items, space=space, owner=self)
         self.gold = gold
         self.open_texture = open_texture
         self.opened = False
@@ -423,7 +424,7 @@ class Inventory(object):
     def remove_item(self, item: Item) -> bool:
         if item in self.items:
             self.items.remove(item)
-            self.selected = 0
+            self.selected = min(self.selected, len(self.items) - 1)
             self.selected_item = self.items[self.selected] if self.items else None
             if item == self.equipped_item:
                 self.equipped_item = None
@@ -511,7 +512,7 @@ class Shop(Location):
     def __init__(self, name: str, description: str, exits: dict, stock: list,
                  entities: list = None, scene: list = None, doors: dict = None):
         super().__init__(name, description, exits, entities=entities, scene=scene, doors=doors)
-        self.stock = stock
+        self.stock = Inventory(name=f"{name} Stock", items=stock, space=len(stock), owner=self)
 
     def buy(self, player, item) -> str:
         if player.balance < item.value:
@@ -677,4 +678,12 @@ class Game(object):
         if container.inventory.items:
             text += " Your bag is full, the rest stays inside."
         return text
+#links
+Gun 
+Enemy
+Item
+Inventory
+Projectile
+Player
+Shop
 

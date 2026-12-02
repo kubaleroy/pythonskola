@@ -96,6 +96,7 @@ class App(ctk.CTk):
         self.respawnAreas = {} 
         self.inventoryOpen = False
         self.currentInventory = None
+        self.inShop = False
         self.projectiles = {}
 
         self.write("WASD / arrows = walk,  E = talk / fight / open\nQ = drink a potion,  B = bag\n\n"
@@ -411,6 +412,27 @@ class App(ctk.CTk):
             hurt = self.time < self.hurt.get(entity, 0)
             self.canvas.itemconfigure(item, image=self.image(names[self.idleStep % len(names)], hurt=hurt))
 
+    def build_item_hint(self, inventory, item) -> str:
+        equippable = item.equippable if hasattr(item, "equippable") else False
+        usable = item.usable if hasattr(item, "usable") else False
+        owner = inventory.owner
+        sellable = item.sellable if hasattr(item, "sellable") else False
+        if owner == self.game.player and not self.inShop:
+            if equippable and item is not inventory.equipped_item:
+                return f"[E] Equip"
+            elif equippable and item is inventory.equipped_item:
+                return f"[E] Unequip"
+            if usable:
+                return f"[E] Use"
+        if isinstance(owner, Container):
+            return f"[E] Take"
+        if self.inShop and owner == self.game.player:
+            if sellable:
+                return f"[X] Sell (for half value)"
+        if self.inShop and isinstance(owner, Shop):
+            return f"[E] Buy"
+        return ""
+
     def flash(self, character):
         self.hurt[character] = self.time + hurtTime
         self.update_textures()
@@ -459,8 +481,6 @@ class App(ctk.CTk):
     def interaction(self, entity):
         if isinstance(entity, Enemy):
             return f"Fight {entity.name}", self.game.fightP2E
-        if isinstance(entity, Container):
-            return f"Open {entity.name}", self.game.open
         return f"Talk to {entity.name}", self.game.talk
 
     def effect(self, name, x, y, delay=120):
@@ -515,16 +535,17 @@ class App(ctk.CTk):
             return canvas.create_rectangle(x1 * ps, y1 * ps, x2 * ps, y2 * ps, fill=color, width=0, tags=("ui", "hud"))
         def text(x, y, anchor, font):
             return canvas.create_text(x * ps, y * ps, anchor=anchor, font=font, fill=palette[0], tags=("ui", "hud"))
-        smallFont = ("Segoe UI", -int(2.5 * ps))
+        smallFont = ("Segoe UI", -int(3 * ps))
         canvas.create_rectangle(2 * ps, 2 * ps, (8 + hudBar + 14) * ps, 22 * ps, fill=palette[3],
                                 outline=palette[1], width=max(1, ps // 2), tags=("ui", "hud"))
-        self.hud = {"name": text(5, 2.5, "nw", self.labelFont),
+        self.hud = {"name": text(5, 2, "nw", self.labelFont),
                     "hpBack": bar(5, 9, 5 + hudBar, 13, hpBack),
                     "hpFill": bar(5, 9, 5 + hudBar, 13, hpColors[0][1]),
                     "hpText": text(7 + hudBar, 11, "w", smallFont),
                     "xpBack": bar(5, 16, 5 + hudBar, 18, hpBack),
                     "xpFill": bar(5, 16, 5, 18, xpColor),
-                    "xpText": text(7 + hudBar, 17, "w", smallFont)}
+                    "xpText": text(7 + hudBar, 17, "w", smallFont),
+                    "ammo": text(6+ hudBar, 6, "w", smallFont)}
         self.update_hud()
 
     def update_hud(self):
@@ -541,6 +562,11 @@ class App(ctk.CTk):
         canvas.coords(self.hud["xpFill"], 5 * ps, 16 * ps, (5 + xp) * ps, 18 * ps)
         canvas.itemconfigure(self.hud["xpFill"], state="normal" if xp else "hidden")
         canvas.itemconfigure(self.hud["xpText"], text=f"{player.xp}/{player.level * 10} xp")
+        if isinstance(player.inventory.equipped_item, Gun):
+            canvas.itemconfigure(self.hud["ammo"], text=f"Ammo: {player.inventory.equipped_item.current_ammo}/{player.inventory.equipped_item.ammo_capacity}", state="normal")
+        else:
+            canvas.itemconfigure(self.hud["ammo"], text="", state="hidden")
+
 
     def item_texture(self, item) -> str:
         name = getattr(item, "texture", None) or itemTextures.get(item.name)
@@ -653,7 +679,7 @@ class App(ctk.CTk):
         pad = 2 * ps
         quest_window_space = 50 * ps if inventory.owner == self.game.player else 0
         title_space = 6 * ps 
-        description_space = 15 * ps
+        description_space = 22 * ps
         w = pad + c * (size + gap) - gap + pad + quest_window_space    
         h = pad + r * (size + gap) - gap + pad + title_space + description_space
         left = (self.mapSize[0] - w) / 2 
@@ -675,6 +701,7 @@ class App(ctk.CTk):
                 canvas.create_rectangle(x, y, x + size, y + size, outline=palette[0], width=max(1, ps), tags="inventory")
             
         if inventory.owner == self.game.player:
+            canvas.create_text(left + len(f"Gold: {inventory.owner.balance}")*ps, top + pad + 2 * ps, text=f"Gold: {inventory.owner.balance}", font=self.labelFont, fill=palette[0], tags="inventory")
             canvas.create_text(left + w / 2, top + pad + 2 * ps, text=f"{inventory.owner.name}'s Inventory", font=self.labelFont, fill=palette[0], tags="inventory")
             canvas.create_text(left + w - quest_window_space/2, top + pad + 2 * ps, text="Active Quests", font=self.labelFont, fill=palette[0], tags="inventory")
             
@@ -686,13 +713,18 @@ class App(ctk.CTk):
                     helpp += 1
                     quest_text = f"{quest.name}: {quest.description}"
                     canvas.create_text(left + w - quest_window_space/2, top + pad + helpp * 20 * ps-10*ps, text=quest_text, font=self.textFont, fill=palette[0], anchor="n", width=quest_window_space - 4 * ps, tags="inventory")
+        else:
+            canvas.create_text(left + w / 2, top + pad + 2 * ps, text=f"{inventory.owner.name}", font=self.labelFont, fill=palette[0], tags="inventory")
         canvas.create_text(left + pad, top + h - description_space + 2 * ps, text=f"{inventory.selected_item.name}: {inventory.selected_item.description}\nValue: {inventory.selected_item.value}" if inventory.selected_item else "No item selected", font=self.textFont, fill=palette[0], anchor="nw", width=w - 2 * pad, tags="inventory")
+        canvas.create_text(left + pad, top + h - description_space + 15 * ps, text=self.build_item_hint(inventory, inventory.selected_item),fill="#ffff00",font=self.textFont, tags="inventory", anchor="nw")
         canvas.tag_raise("inventory")
             
     def close_inventory(self):
         self.inventoryOpen = False
         self.currentInventory = None
+        self.inShop = False
         canvas = self.canvas
+        if getattr(self, 'hud', None): self.update_hud()
         canvas.delete("inventory")
 
 
@@ -723,9 +755,12 @@ class App(ctk.CTk):
         player = game.player
         if key == "e" and not self.inventoryOpen:
             nearby = self.nearby()
-            if nearby:
-                text, function = self.interaction(nearby[0])
+            if nearby and isinstance(nearby[0], Container):
+                self.open_inventory(nearby[0].inventory)
+            elif nearby:
+                _, function = self.interaction(nearby[0])
                 self.do(function, nearby[0])
+            
         elif key == "e" and self.inventoryOpen:
             inventory = self.currentInventory
             if inventory.selected_item:
@@ -738,23 +773,32 @@ class App(ctk.CTk):
                         self.draw_inventory()
                     if inventory.selected_item.usable:
                         self.do(game.use, inventory.selected_item)
-        elif key == "q":
-            usable = [item for item in player.inventory if item.usable]
-            if usable:
-                self.do(game.use, usable[0])
-            else:
-                self.write("You have nothing to drink.")
-        elif key == "b":
+                elif isinstance(inventory.owner, Container) and not inventory.owner.is_empty():
+                    if not player.add_to_inventory(inventory.selected_item):
+                        self.write("Your bag is full.")
+                        return
+                    container = inventory.owner
+                    container.inventory.remove_item(inventory.selected_item)
+                    self.draw_inventory()
+                    if container.gold:
+                        player.balance += container.gold
+                        container.gold = 0
+                    if container.is_empty():
+                        container.opened = True
+                        container.texture = container.open_texture
+                        self.close_inventory()
+        elif key == "b" and not isinstance(place, Shop) :
             if self.inventoryOpen:
                 self.close_inventory()
             else:
                 self.open_inventory(player.inventory)
         elif key == "escape" and self.inventoryOpen:
             self.close_inventory()
-        elif key == "r" and isinstance(player.inventory.equipped_item, Gun):
+        elif (key == "r" or key == "leftMouseButton") and isinstance(player.inventory.equipped_item, Gun) and not self.inventoryOpen:#redo
             player.inventory.equipped_item.reload()
+            self.update_hud()
             #add redraw of ammo count later
-        elif key == "f" and isinstance(player.inventory.equipped_item, Gun):
+        elif key == "f" and isinstance(player.inventory.equipped_item, Gun) and not self.inventoryOpen:
             gun = player.inventory.equipped_item
             if gun.current_ammo > 0:
                 closest_enemy = self.get_closest_enemy()
@@ -764,20 +808,23 @@ class App(ctk.CTk):
                     direction = gun.aim(closest_enemy, player)  
                 for projectile in gun.shoot_projectiles(direction=direction, owner=player):
                     self.place_projectile(projectile)
+            self.update_hud()
         elif self.inventoryOpen and key in keymap.keys():
             slots = max(math.ceil(math.sqrt(self.currentInventory.space))**2, 25)
             gridsize = math.ceil(math.sqrt(slots))
             self.currentInventory.select_from_tuple(keymap[key], gridsize)
             self.draw_inventory()
-        elif isinstance(place, Shop) and key.isdigit() and 0 < int(key) <= len(place.stock):
-            self.do(game.buy, place.stock[int(key) - 1])
-        elif isinstance(place, Shop) and key == "x":
-            loot = [item for item in player.inventory
-                    if item.sellable and not item.usable and not isinstance(item, Weapon)]
-            if loot:
-                self.do(lambda items: "\n".join(game.sell(item) for item in items), loot)
+        elif isinstance(place, Shop) and key == "b" and not self.inventoryOpen:
+            self.open_inventory(player.inventory)
+            self.inShop = True
+
+        elif self.inShop and key == "x" and self.inventoryOpen and player.inventory.selected_item:
+            item = player.inventory.selected_item
+            if item.sellable:
+                self.do(game.sell, item)
             else:
-                self.write("You have no loot to sell.")
+                self.write("You can't sell that item here.")
+            
 
     def write(self, text):
         self.message = text
@@ -824,7 +871,7 @@ class App(ctk.CTk):
             canvas.tag_lower(box, label)
             bottom = y1 - pad - ps
         self.cornerArea = canvas.bbox("corner")
-        if self.cornerTop and self.cornerArea:
+        if (self.cornerTop and self.cornerArea) or (self.inventoryOpen and self.cornerArea):
             canvas.move("corner", 0, 2 * ps - self.cornerArea[1])
         canvas.tag_raise("corner")
 
@@ -915,7 +962,7 @@ class App(ctk.CTk):
             text, function = self.interaction(nearby[0])
             hints.append(f"E  {text}")
         if isinstance(place, Shop):
-            stock = "   ".join(f"{i + 1}  {item.name} {item.value}g" for i, item in enumerate(place.stock[:9]))
+            stock = "   ".join(f"{i + 1}  {item.name} {item.value}g" for i, item in enumerate(place.stock.items[:9]))
             hints.append(f"{stock}   X  sell loot")
         self.prompt = "\n".join(hints) if hints else None
         self.draw_corner()
