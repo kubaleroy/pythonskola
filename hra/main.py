@@ -54,7 +54,7 @@ class App(ctk.CTk):
 
         self.scaling = ctk.ScalingTracker.get_window_scaling(self)
         res = self.winfo_screenwidth(), self.winfo_screenheight()
-        self.resscale = 0.8
+        self.resscale = 0.7
 
         self.pixelscale = max(1, int(res[1] * self.resscale * 0.9 / 144))
         self.uiScale = int(self.pixelscale*2/3)
@@ -253,6 +253,8 @@ class App(ctk.CTk):
         if not enemy.agro:
             return
         agro = self.agroLevels
+        if isinstance(enemy, Skeleton):
+            self.draw_debug_overlay(enemy=enemy, agro=agro)
         enemy.update_idle(dt)
         top3 = []
         width, height = len(agro), len(agro[0])
@@ -278,20 +280,29 @@ class App(ctk.CTk):
             enemy.reset_idle()
             enemy.chase_cache = None
             best, target = agro[tx][ty], None
+            if enemy.ranged:
+                diff = max(enemy.attack_range - 1, 1)
+                best = self.range_logic(diff, best)
+            else:
+                diff = 0
             for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]:
                 nx, ny = tx + dx, ty + dy
                 if not (0 <= nx < width and 0 <= ny < height):
                     continue
                 if dx and dy and (self.grid[nx][ty] in tiles.gbSolid or self.grid[tx][ny] in tiles.gbSolid):
                     continue
-                if agro[nx][ny] >= best:
-                    top3.append((agro[nx][ny], (nx * tile, ny * tile)))
+                if self.range_logic(diff,agro[nx][ny]) >= best:
+                    top3.append((self.range_logic(diff,agro[nx][ny]) , (nx * tile, ny * tile)))
                     if len(top3) > 3:
                         top3.pop(0)
-                    best, target = agro[nx][ny], (nx * tile, ny * tile)
+                    best, target = self.range_logic(diff,agro[nx][ny]) , (nx * tile, ny * tile)
             if target is None:
                 return
             rint = enemy.rand(dt)
+            if enemy.ranged:
+                rint = 0
+                if self.range_logic(diff, agro[tx][ty]) == top3[-1][1]:
+                    return
             if rint < len(top3) and top3:
                 target = top3[-1-rint][1]
         dx, dy = target[0] - enemy.x, target[1] - enemy.y
@@ -374,7 +385,8 @@ class App(ctk.CTk):
             self.refresh()
         self.expire_corner()
         self.move_projectiles(dt)
-        self.canvas.tag_raise("inventory") 
+        self.canvas.tag_raise("debug")
+        self.canvas.tag_raise("inventory")
         self.after(10, self.tick)
 
     def draw_player(self):
@@ -395,6 +407,23 @@ class App(ctk.CTk):
                 self.canvas.tag_raise(self.playerPicture, item)
         self.canvas.tag_raise("ui")
         self.canvas.tag_raise("corner")
+
+    def range_logic(self, diff, input):
+        mx = self.player.maxAgroLevel
+        return int(mx-diff-abs(mx-diff-input))
+
+    def draw_debug_overlay(self, enemy, agro):
+        diff = 0
+        ps = self.pixelscale
+        agro = agro
+        self.canvas.delete("debug")
+        if enemy.ranged:
+            diff = max(enemy.attack_range - 1, 1)
+        agroCopy = [[self.range_logic(diff,x) for x in agros] for agros in agro]
+        for rowid, row in enumerate(agroCopy):
+            for colid, level in enumerate(row):
+                self.canvas.create_text(rowid*16*ps+8*ps,colid*16*ps+8*ps,text=level, font=self.labelFont, anchor="nw", fill="#ffffff", tags="debug")
+        self.canvas.tag_raise("debug")
 
     def place_entity(self, entity):
         ps = self.pixelscale

@@ -35,9 +35,9 @@ dungeon_chest = Container("Chest", items=[copy(potion)], gold=20, texture="chest
 def GetRandomEnemy(level: int = 1, x: float = None, y: float = None) -> Enemy:
     enemy_classes = [Slime, Bat, Mushroom, Crab, Goblin, Skeleton, Ghost, KingSlime]
     enemy_class = choice(enemy_classes)
-    return enemy_class(level=level, x=x, y=y)
+    return Skeleton(level=level, x=x, y=y)
 
-arenaSpots = sample([(x, y) for x in range(2, 10) for y in range(9)], 5)
+arenaSpots = sample([(x, y) for x in range(2, 10) for y in range(9)], 1)
 
 # places
 locations = {

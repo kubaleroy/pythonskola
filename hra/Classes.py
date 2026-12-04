@@ -166,7 +166,7 @@ class Player(Character):
 class Enemy(Character):
     def __init__(self, name: str, health: int, attack: int, defense: int, level: int = 1,
                  xp: int = 0, gold: int = 0, loot: list = None, texture: str = None, x: float = None, y: float = None,
-                 agro: bool = True, agro_range: int = 5, speed: float = 60, CD: float = 10, attack_range: float = 1):
+                 agro: bool = True, agro_range: int = 5, speed: float = 60, CD: float = 10, attack_range: float = 1, ranged: bool = False):
         super().__init__(name, inventory=[], conversations=[], killable=True, health=health,
                          attack=attack, defense=defense, max_health=health, level=level,
                          texture=texture, x=x, y=y)
@@ -186,6 +186,7 @@ class Enemy(Character):
         self.walk_for = randint(1, 5)
         self.walked_for = 0
         self.chase_cache = None
+        self.ranged = ranged
         self.idle_time = randint(1, 5)
 
     def move(self, dx: float, dy: float):

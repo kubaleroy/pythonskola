@@ -28,6 +28,7 @@ class ScalingEnemy(Enemy):
     RANGE = 1
     CD = 1.5
     CHASES = True       
+    RANGED = False
     SPEED = 84
     def __init__(self, name: str = None, level: int = None, BASEloot: list = None, x: float = None, y: float = None,
                  AgroLevel: int = None, multipliers: dict = None):
@@ -51,7 +52,8 @@ class ScalingEnemy(Enemy):
                          loot=[copy(item) for item in loot],
                          texture=self.TEXTURE, x=x, y=y, agro=self.CHASES,
                          agro_range=AgroLevel if AgroLevel is not None else self.AGRO_RANGE, speed=self.SPEED,
-                         CD = self.CD, attack_range=self.RANGE)
+                         CD = self.CD, attack_range=self.RANGE,
+                         ranged=self.RANGED)
         self.multipliers = multipliers
 
 
@@ -87,6 +89,7 @@ class Mushroom(ScalingEnemy):
     LOOT_TABLE = [(1, [shroom])]
     AGRO_RANGE = 0
     CD = 1.5
+    RANGE = 3
     CHASES = False
     SPEED = 20
 
@@ -120,8 +123,10 @@ class Skeleton(ScalingEnemy):
     BASE = {"health": 15, "attack": 7, "defense": 5, "xp": 10, "gold": 5}
     PER_LEVEL = {"health": 3, "attack": 1, "defense": 1, "xp": 3, "gold": 2}
     LOOT_TABLE = [(1, [bone])]
-    AGRO_RANGE = 10
+    AGRO_RANGE = 7
+    RANGE = 5
     SPEED = 70
+    RANGED = True
 
 class Ghost(ScalingEnemy):        
     NAME = "Ghost"
