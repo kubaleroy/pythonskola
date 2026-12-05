@@ -728,11 +728,14 @@ class App(ctk.CTk):
                 continue
             projectile.update(dt)
             e = self.entities.copy()
+            e.add(self.player)
             for entity in e:
                 if (isinstance(entity, Enemy) or isinstance(entity, Player)) and entity.health > 0:
                     distance = math.sqrt((projectile.x - entity.x) ** 2 + (projectile.y - entity.y) ** 2)
-                    if distance < 8:
+                    if distance < 8 and isinstance(entity, Enemy):
                         self.do(lambda: self.game.shootP2E(entity, projectile), None, quiet=True)
+                    elif distance < 8 and isinstance(entity, Player):
+                        self.do(lambda: self.game.shootE2P(entity, projectile), None, quiet=True)
             if int((projectile.y + 8) // tile) < 0 or int((projectile.y + 8) // tile) >= len(self.grid[0]) or \
                int((projectile.x + 8) // tile) < 0 or int((projectile.x + 8) // tile) >= len(self.grid):
                 projectile.expire()
