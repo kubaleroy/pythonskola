@@ -163,10 +163,62 @@ class Player(Character):
             helperpos.append(newHelperPos)
         return emptyAgro
 
+class Projectile(Entity):
+    def __init__(self, name: str, texture: str, x: float, y: float, speed: float, direction: tuple, damage: int, 
+                 expire_in: float, pierce: int = 1, owner: Character = None, angularV: float = 0.0):
+        super().__init__(name, texture, x, y)
+        self.speed = speed
+        self.direction = direction  #normalized vector
+        self.damage = damage
+        self.expire_in = expire_in  #seconds 
+        self.pierce = pierce
+        self.active = True
+        self.owner = owner
+        self.angularV = angularV
+        self.angle = 0.0
+        self.lastangle = 0.0
+        self.elapsed_time = 0.0  
+        self.hits = []
+
+    def expire(self):
+        self.active = False
+        print(f"{self.name} has expired.")  #debug
+
+    def update(self, dt: float):
+        self.elapsed_time += dt
+        if self.elapsed_time >= self.expire_in:
+            self.expire()
+        self.x += self.direction[0] * self.speed * dt
+        self.y += self.direction[1] * self.speed * dt
+
+    def hit(self, target: Character):
+        if self.owner == target:
+            return  # Prevent hitting the owner
+        if (isinstance(target, Enemy) or isinstance(target, Player)) and target not in self.hits:
+            self.hits.append(target)
+            print(f"{self.name} hit {target.name} for {self.damage} damage.")  #debug
+            self.pierce -= 1
+            if self.pierce <= 0:
+                self.expire()
+                return True
+        else:
+            print(f"{self.name} cannot hit {target}.")  #debug
+            return False
+        return True
+
+    def aim(self, target: Character) -> tuple:
+        dx = target.x - self.x
+        dy = target.y - self.y
+        distance = math.sqrt(dx**2 + dy**2)
+        if distance == 0:
+            return (0, 0)
+        return (dx / distance, dy / distance)
+
 class Enemy(Character):
     def __init__(self, name: str, health: int, attack: int, defense: int, level: int = 1,
                  xp: int = 0, gold: int = 0, loot: list = None, texture: str = None, x: float = None, y: float = None,
-                 agro: bool = True, agro_range: int = 5, speed: float = 60, CD: float = 10, attack_range: float = 1, ranged: bool = False):
+                 agro: bool = True, agro_range: int = 5, speed: float = 60, CD: float = 10, attack_range: float = 1, 
+                 ranged: bool = False, projectile: Projectile = None):
         super().__init__(name, inventory=[], conversations=[], killable=True, health=health,
                          attack=attack, defense=defense, max_health=health, level=level,
                          texture=texture, x=x, y=y)
@@ -186,6 +238,7 @@ class Enemy(Character):
         self.walk_for = randint(1, 5)
         self.walked_for = 0
         self.chase_cache = None
+        self.projectile = projectile
         self.ranged = ranged
         self.idle_time = randint(1, 5)
 
@@ -215,54 +268,40 @@ class Enemy(Character):
     def reset_idle(self):
         self.idle_for = 0
 
-class Projectile(Entity):
-    def __init__(self, name: str, texture: str, x: float, y: float, speed: float, direction: tuple, damage: int, expire_in: float, pierce: int = 1, owner: Character = None):
-        super().__init__(name, texture, x, y)
-        self.speed = speed
-        self.direction = direction  #normalized vector
-        self.damage = damage
-        self.expire_in = expire_in  #seconds 
-        self.pierce = pierce
-        self.active = True
-        self.owner = owner
-        self.elapsed_time = 0.0  
-        self.hits = []
+    def get_projectile(self, x: float, y: float, direction: tuple, owner: Character) -> Projectile:
+        if self.projectile is not None:
+            return Projectile(
+                name=self.projectile.name, texture=self.projectile.texture, x=x, y=y,
+                direction=direction, owner=owner, speed=self.projectile.speed, damage=self.attack,
+                expire_in=self.projectile.expire_in, pierce=self.projectile.pierce, angularV=self.projectile.angularV
+            )
+        return None
 
-    def expire(self):
-        self.active = False
-        print(f"{self.name} has expired.")  #debug
-
-    def update(self, dt: float):
-        self.elapsed_time += dt
-        if self.elapsed_time >= self.expire_in:
-            self.expire()
-        self.x += self.direction[0] * self.speed * dt
-        self.y += self.direction[1] * self.speed * dt
-        
-
-    def hit(self, target: Character):
-        if self.owner == target:
-            return  # Prevent hitting the owner
-        if (isinstance(target, Enemy) or isinstance(target, Player)) and target not in self.hits:
-            self.hits.append(target)
-            print(f"{self.name} hit {target.name} for {self.damage} damage.")  #debug
-            self.pierce -= 1
-            if self.pierce <= 0:
-                self.expire()
-                return True
-        else:
-            print(f"{self.name} cannot hit {target}.")  #debug
-            return False
-        return True
-
-    def aim(self, target: Character) -> tuple:
-        dx = target.x - self.x
-        dy = target.y - self.y
+    def aim(self, target: Character, owner: Character) -> tuple:
+        if target is None:
+            return None
+        dx = target.x - owner.x
+        dy = target.y - owner.y
         distance = math.sqrt(dx**2 + dy**2)
         if distance == 0:
             return (0, 0)
         return (dx / distance, dy / distance)
 
+    def get_spread_direction(self, base_direction: tuple, spread: float) -> tuple:
+        angle = math.atan2(base_direction[1], base_direction[0])
+        spread_angle = (random() - 0.5) * spread
+        new_angle = angle + spread_angle
+        return (math.cos(new_angle), math.sin(new_angle))
+
+    def shoot(self,target: Character, spread: float=0.0) -> Projectile:
+        direction = self.aim(target, self)
+        if direction == (0, 0) or self.projectile is None or direction is None:
+            print(f"{self.name} cannot shoot without a valid direction or projectile.")  #debug
+            return []
+        if self.projectile is not None:
+            direction = self.get_spread_direction(direction, spread)
+            return self.get_projectile(self.x, self.y, direction, self)
+        return None
 
 class NPC(Character):
     def __init__(self, name: str, conversations: list, quest=None, texture: str = None, x: float = None, y: float = None):
@@ -318,7 +357,7 @@ class Weapon(Item):
             return Projectile(
                 name=self.projectile.name, texture=self.projectile.texture, x=x, y=y,
                 direction=direction, owner=owner, speed=self.projectile.speed, damage=self.damage,
-                expire_in=self.projectile.expire_in, pierce=self.projectile.pierce
+                expire_in=self.projectile.expire_in, pierce=self.projectile.pierce, angularV=self.projectile.angularV
             )
         return None
 
@@ -327,15 +366,42 @@ class Weapon(Item):
 class Gun(Weapon):
     def __init__(self, name: str, description: str, value: int, damage: int, ammo_capacity: int,
                  sellable: bool = True, usable: bool = False, effect: callable = None, durability: int = 100, 
-                 equippable: bool = True, projectile: Projectile = None, shoots: int = 1, spread: float = 0.1, texture: str = None):
+                 equippable: bool = True, projectile: Projectile = None, shoots: int = 1, spread: float = 0.1, texture: str = None,
+                 fire_rate: float = 1.0, reload_time: float = 2.0):
         super().__init__(name, description, value, damage, sellable, usable, effect, durability, equippable, projectile, texture)
         self.ammo_capacity = ammo_capacity
         self.current_ammo = ammo_capacity
         self.shoots = shoots
+        self.fire_rate = fire_rate
         self.spread = spread
+        self.reload_time = reload_time
+        self.update_hud = False  
+        self.reloading = 0
+        self.reloaded = False
+        self.cd = 0
+
+    def update(self, dt: float):
+        if self.reloading > 0:
+            self.reloading -= dt
+        if self.cd > 0:
+            self.cd -= dt
+        if self.reloading < 0 and not self.reloaded:
+            self.reloaded = True
+            self.reload()
+        if self.current_ammo <= 0 and not self.reloaded:
+            self.reload()
+        
 
     def reload(self):
-        self.current_ammo = self.ammo_capacity
+        print(self.reloaded, self.reloading)  #debug
+        if not self.reloaded:
+            if self.reloading <= 0 and self.current_ammo < self.ammo_capacity:
+                self.reloading = self.reload_time
+        if self.reloaded and self.current_ammo < self.ammo_capacity:
+            self.current_ammo = self.ammo_capacity
+            self.reloaded = False
+            self.update_hud = True
+            self.reloading = 0
         return None
 
     def aim(self, target: Character, owner: Character) -> tuple:
@@ -355,6 +421,10 @@ class Gun(Weapon):
         return (math.cos(new_angle), math.sin(new_angle))
 
     def shoot_projectiles(self,direction: tuple, owner: Character) -> list[Projectile]:
+        if self.reloading > 0:
+            return []  
+        if self.cd > 0:
+            return []
         if direction == (0, 0) or self.projectile is None or direction is None:
             print(f"{self.name} cannot shoot without a valid direction or projectile.")  #debug
             return []
@@ -368,6 +438,7 @@ class Gun(Weapon):
             if projectile:
                 projectiles.append(projectile)
         self.current_ammo -= 1
+        self.cd = 1/self.fire_rate
         return projectiles
 
 
@@ -642,6 +713,18 @@ class Game(object):
             text = [f"{enemy.name} was defeated! +{enemy.xp} xp, +{enemy.gold} gold."]
             if player.gain_xp(enemy.xp):
                 text.append(f"Level up! You are now level {player.level}.")
+        return "\n".join(text)
+
+    def shootE2P(self, enemy, projectile) -> str:
+        player = self.player
+        if not projectile.hit(player): return 
+        damage, crit = player.get_attacked(enemy, projectile)
+        text = [f"{enemy.name} hits you for {damage}." + (" Critical hit!" if crit else "")]
+        if player.health <= 0:
+            player.health = player.max_health
+            player.balance //= 2
+            self.current = self.locations[self.start]
+            text.append(f"You fainted... and woke up in {self.current.name}. You lost half your gold.")
         return "\n".join(text)
 
     def fightE2P(self, enemy) -> str:

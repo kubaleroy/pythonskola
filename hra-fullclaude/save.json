@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "player": {
+    "name": "Hero",
+    "level": 1,
+    "xp": 10,
+    "health": 40,
+    "max_health": 40,
+    "attack": 10,
+    "defense": 10,
+    "balance": 1615,
+    "kills": [
+      "Slime"
+    ],
+    "space": 10,
+    "bombs": 5
+  },
+  "inventory": [
+    "Pistol",
+    "Potion",
+    "Potion",
+    "Revolver",
+    "Shotgun"
+  ],
+  "upgrades": [
+    2,
+    0,
+    0,
+    0,
+    0
+  ],
+  "equipped": 4,
+  "quests": {
+    "Lost ring": {
+      "accepted": false,
+      "done": false
+    },
+    "Bat wing": {
+      "accepted": false,
+      "done": false
+    },
+    "The Warden": {
+      "accepted": false,
+      "done": false
+    }
+  },
+  "opened": [],
+  "ringTaken": false,
+  "location": "shop",
+  "floor": 0,
+  "time": 7.910659700003452
+}

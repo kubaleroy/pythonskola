@@ -1,0 +1,21 @@
+{
+  "controls": {
+    "up": "w",
+    "down": "s",
+    "left": "a",
+    "right": "d",
+    "interact": "e",
+    "shoot": "f",
+    "reload": "r",
+    "potion": "q",
+    "bag": "b",
+    "swap": "tab",
+    "sell": "x",
+    "map": "m",
+    "dash": "space",
+    "bomb": "g"
+  },
+  "volume": 0.1,
+  "muted": false,
+  "difficulty": "Normal"
+}

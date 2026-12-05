@@ -18,7 +18,7 @@ inventory_upgrade = Potion("Bag upgrade", "Increases your inventory space by 2."
 lost_ring = Quest("Lost ring", "Find the elder's ring somewhere by the lake.", required_item="Old ring",
                   reward_gold=30, reward_xp=10, reward_item=copy(potion))
 shotgun_ammo = Projectile("Shotgun ammo", damage=0, speed=200, pierce=2, expire_in=10, texture=Textures.BULLETRIGHT, x=0, y=0, direction=(0,0))
-shotgun = Gun("Shotgun", "A powerful close-range weapon.",sellable=False, value=100, damage=50, ammo_capacity=5, shoots=5, projectile=shotgun_ammo, texture="shotgun", spread=1)
+shotgun = Gun("Shotgun", "A powerful close-range weapon.",sellable=False, value=100, damage=50, ammo_capacity=5, shoots=5, projectile=shotgun_ammo, texture="shotgun", spread=1, fire_rate=1, reload_time=3)
 
 player = Player("Hero", inventory=[shotgun, potion, inventory_upgrade], conversations=[], health=30, attack=10, defense=10,
                 inventory_space=8, balance=20, max_health=30, maxAgroLevel=20)

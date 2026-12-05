@@ -82,6 +82,8 @@ class App(ctk.CTk):
         self.idleStep = 0
         self.facing = "Down"
         self.walking = False
+        self.hudGun = None
+        self.debugOverlay = False
         self.lastNearby = []
         self.hurt = {}
         self.itemSpots = {}
@@ -253,8 +255,6 @@ class App(ctk.CTk):
         if not enemy.agro:
             return
         agro = self.agroLevels
-        if isinstance(enemy, Skeleton):
-            self.draw_debug_overlay(enemy=enemy, agro=agro)
         enemy.update_idle(dt)
         top3 = []
         width, height = len(agro), len(agro[0])
@@ -291,7 +291,7 @@ class App(ctk.CTk):
                     continue
                 if dx and dy and (self.grid[nx][ty] in tiles.gbSolid or self.grid[tx][ny] in tiles.gbSolid):
                     continue
-                if self.range_logic(diff,agro[nx][ny]) >= best:
+                if self.range_logic(diff,agro[nx][ny]) >= best + enemy.ranged:
                     top3.append((self.range_logic(diff,agro[nx][ny]) , (nx * tile, ny * tile)))
                     if len(top3) > 3:
                         top3.pop(0)
@@ -301,8 +301,6 @@ class App(ctk.CTk):
             rint = enemy.rand(dt)
             if enemy.ranged:
                 rint = 0
-                if self.range_logic(diff, agro[tx][ty]) == top3[-1][1]:
-                    return
             if rint < len(top3) and top3:
                 target = top3[-1-rint][1]
         dx, dy = target[0] - enemy.x, target[1] - enemy.y
@@ -329,7 +327,13 @@ class App(ctk.CTk):
         enemy.cd_counter += dt
         if enemy.cd_counter >= enemy.cd and distance < enemy.attack_range * tile:
             enemy.cd_counter = 0
-            self.do(self.game.fightE2P, enemy, quiet=True)
+            if enemy.ranged:
+                projectile = enemy.shoot(player)
+                if projectile:
+                    self.place_projectile(projectile)
+                    return
+            else:
+                self.do(self.game.fightE2P, enemy, quiet=True)
 
     def tick(self):
         now = time.perf_counter()
@@ -363,6 +367,8 @@ class App(ctk.CTk):
         if playerTile != self.agroTile or idleStep != self.idleStep:
             self.agroTile = playerTile
             self.agroLevels = self.player.build_Aggro_level(self.grid, self.nearby())
+            if self.debugOverlay:
+                self.draw_debug_overlay()
         place = self.game.current
         for entity in list(self.entities):
             if isinstance(entity, Enemy):
@@ -370,7 +376,7 @@ class App(ctk.CTk):
                 self.enemy_attack(entity, dt)
             if self.game.current is not place:
                 break
-
+        self.check_shoot(dt)
         self.draw_player()
         self.canvas.tag_raise("projectile")
         self.check_pickups()
@@ -388,6 +394,27 @@ class App(ctk.CTk):
         self.canvas.tag_raise("debug")
         self.canvas.tag_raise("inventory")
         self.after(10, self.tick)
+
+    def check_shoot(self,dt):
+        player = self.player
+        if not isinstance(player.inventory.equipped_item, Gun):
+            return
+        gun = player.inventory.equipped_item
+        gun.update(dt)
+        if gun.update_hud or gun.reloading > 0:
+            self.update_hud()
+            gun.update_hud = gun.reloading > 0
+        if not "f" in self.keys  or self.inventoryOpen: return 
+        gun = player.inventory.equipped_item
+        if gun.current_ammo > 0:
+            closest_enemy = self.get_closest_enemy()
+            if closest_enemy is None:
+                direction = keymap.get(self.facing.lower(), (0, -1))
+            else:
+                direction = gun.aim(closest_enemy, player)  
+            for projectile in gun.shoot_projectiles(direction=direction, owner=player):
+                self.place_projectile(projectile)
+        self.update_hud()
 
     def draw_player(self):
         name = f"player{self.facing}"
@@ -412,13 +439,14 @@ class App(ctk.CTk):
         mx = self.player.maxAgroLevel
         return int(mx-diff-abs(mx-diff-input))
 
-    def draw_debug_overlay(self, enemy, agro):
+    def draw_debug_overlay(self):
         diff = 0
         ps = self.pixelscale
-        agro = agro
+        agro = self.agroLevels
         self.canvas.delete("debug")
-        if enemy.ranged:
-            diff = max(enemy.attack_range - 1, 1)
+        ranged = [e for e in self.entities if isinstance(e, Enemy) and e.ranged]
+        if ranged:  # show the ring of the first ranged enemy
+            diff = max(ranged[0].attack_range - 1, 1)
         agroCopy = [[self.range_logic(diff,x) for x in agros] for agros in agro]
         for rowid, row in enumerate(agroCopy):
             for colid, level in enumerate(row):
@@ -559,22 +587,27 @@ class App(ctk.CTk):
 
     def make_hud(self):
         ps = self.uiScale
+        self.hudGun = None
         canvas = self.canvas
         def bar(x1, y1, x2, y2, color):
             return canvas.create_rectangle(x1 * ps, y1 * ps, x2 * ps, y2 * ps, fill=color, width=0, tags=("ui", "hud"))
         def text(x, y, anchor, font):
             return canvas.create_text(x * ps, y * ps, anchor=anchor, font=font, fill=palette[0], tags=("ui", "hud"))
         smallFont = ("Segoe UI", -int(3 * ps))
-        canvas.create_rectangle(2 * ps, 2 * ps, (8 + hudBar + 14) * ps, 22 * ps, fill=palette[3],
-                                outline=palette[1], width=max(1, ps // 2), tags=("ui", "hud"))
-        self.hud = {"name": text(5, 2, "nw", self.labelFont),
+        
+        self.hud = {"box": canvas.create_rectangle(2 * ps, 2 * ps, (8 + hudBar + 14) * ps, 32 * ps, 
+                        fill=palette[3], outline=palette[1], width=max(1, ps // 2), tags=("ui", "hud")),
+                    "name": text(5, 2, "nw", self.labelFont),
                     "hpBack": bar(5, 9, 5 + hudBar, 13, hpBack),
                     "hpFill": bar(5, 9, 5 + hudBar, 13, hpColors[0][1]),
                     "hpText": text(7 + hudBar, 11, "w", smallFont),
                     "xpBack": bar(5, 16, 5 + hudBar, 18, hpBack),
                     "xpFill": bar(5, 16, 5, 18, xpColor),
                     "xpText": text(7 + hudBar, 17, "w", smallFont),
-                    "ammo": text(6+ hudBar, 6, "w", smallFont)}
+                    "ammo": text(15, 24, "w", smallFont),
+                    "gun": canvas.create_image(4 * ps, 24 * ps, anchor="w", tags=("ui", "hud")),
+                    "reloadBG": bar(5,29,5+hudBar,30, hpBack),
+                    "reloadFill": bar(5,29,5,30, "#ddc23c")}
         self.update_hud()
 
     def update_hud(self):
@@ -592,9 +625,28 @@ class App(ctk.CTk):
         canvas.itemconfigure(self.hud["xpFill"], state="normal" if xp else "hidden")
         canvas.itemconfigure(self.hud["xpText"], text=f"{player.xp}/{player.level * 10} xp")
         if isinstance(player.inventory.equipped_item, Gun):
-            canvas.itemconfigure(self.hud["ammo"], text=f"Ammo: {player.inventory.equipped_item.current_ammo}/{player.inventory.equipped_item.ammo_capacity}", state="normal")
+            gun = player.inventory.equipped_item
+            if self.hudGun is not gun:
+                self.hudGun = player.inventory.equipped_item
+                canvas.itemconfigure(self.hud["gun"], image=self.image(self.item_texture(gun), scale=ps//2), state="normal")
+            canvas.coords(self.hud["box"], 2 * ps, 2 * ps, (8 + hudBar + 14) * ps, 32 * ps)
+            if gun.reloading > 0:
+                filled = round(hudBar * (1 - gun.reloading / gun.reload_time))
+                canvas.itemconfigure(self.hud["reloadBG"], state="normal")
+                canvas.itemconfigure(self.hud["reloadFill"], state="normal")
+                canvas.coords(self.hud["reloadFill"], 5 * ps, 29 * ps, (5 + filled) * ps, 30 * ps)
+                canvas.itemconfigure(self.hud["ammo"], text=f"Reloading...", state="normal")
+            else:
+                canvas.itemconfigure(self.hud["ammo"], text=f"Ammo: {gun.current_ammo}/{gun.ammo_capacity}", state="normal")
+                canvas.itemconfigure(self.hud["reloadBG"], state="hidden")
+                canvas.itemconfigure(self.hud["reloadFill"], state="hidden")
         else:
+            self.hudGun = None
             canvas.itemconfigure(self.hud["ammo"], text="", state="hidden")
+            canvas.itemconfigure(self.hud["reloadBG"], state="hidden")
+            canvas.itemconfigure(self.hud["reloadFill"], state="hidden")
+            canvas.itemconfigure(self.hud["gun"], state="hidden")
+            canvas.coords(self.hud["box"],2 * ps, 2 * ps, (8 + hudBar + 14) * ps, 22 * ps)
 
 
     def item_texture(self, item) -> str:
@@ -677,7 +729,7 @@ class App(ctk.CTk):
             projectile.update(dt)
             e = self.entities.copy()
             for entity in e:
-                if isinstance(entity, Enemy) and entity.health > 0:
+                if (isinstance(entity, Enemy) or isinstance(entity, Player)) and entity.health > 0:
                     distance = math.sqrt((projectile.x - entity.x) ** 2 + (projectile.y - entity.y) ** 2)
                     if distance < 8:
                         self.do(lambda: self.game.shootP2E(entity, projectile), None, quiet=True)
@@ -686,6 +738,12 @@ class App(ctk.CTk):
                 projectile.expire()
             elif self.grid[int((projectile.x + 8) // tile)][int((projectile.y + 8) // tile)] in tiles.gbSolid:
                 projectile.expire()
+            if projectile.angularV != 0:
+                projectile.angle += (projectile.angularV * dt) % 360
+                angstep = round(projectile.angle / 30) * 30 % 360
+                if projectile.lastangle is not None and projectile.lastangle != angstep:
+                    self.canvas.itemconfigure(self.projectiles[projectile], image=self.image(self.item_texture(projectile), angle=angstep, scale=(ps*3)//4))
+                projectile.lastangle = angstep
             self.canvas.coords(self.projectiles[projectile], int(projectile.x * ps), int(projectile.y * ps))
 
     def open_inventory(self, inventory):
@@ -698,11 +756,17 @@ class App(ctk.CTk):
         if inventory is None:
             return
         inventory.select_from_tuple((0, 0), math.ceil(math.sqrt(max(inventory.space, 25))))
-        ps = self.uiScale+2
         canvas = self.canvas
         canvas.delete("inventory")
         slots = max(math.ceil(math.sqrt(inventory.space))**2, 25)
         r = c = math.ceil(math.sqrt(slots))
+        # size at ps = 1, then the biggest ps that still fits the window
+        quest_units = 50 if inventory.owner == self.game.player else 0
+        w_units = 2 + c * 18 - 2 + 2 + quest_units
+        h_units = 2 + r * 18 - 2 + 2 + 6 + 22
+        ps = max(1, min(self.uiScale + 2, int(self.mapSize[0] // w_units), int(self.mapSize[1] // h_units)))
+        labelFont = ("Segoe UI", -3 * ps, "bold")
+        textFont = ("Segoe UI", -int(3.5 * ps))
         size = 16 * ps        
         gap = 2 * ps         
         pad = 2 * ps
@@ -711,8 +775,8 @@ class App(ctk.CTk):
         description_space = 22 * ps
         w = pad + c * (size + gap) - gap + pad + quest_window_space    
         h = pad + r * (size + gap) - gap + pad + title_space + description_space
-        left = (self.mapSize[0] - w) / 2 
-        top = (self.mapSize[1] - h) / 2
+        left = max(0, (self.mapSize[0] - w) / 2)
+        top = max(0, (self.mapSize[1] - h) / 2)
 
         canvas.create_rectangle(left, top, left + w, top + h, fill=palette[3], tags="inventory")
         for i in range(slots):
@@ -730,9 +794,9 @@ class App(ctk.CTk):
                 canvas.create_rectangle(x, y, x + size, y + size, outline=palette[0], width=max(1, ps), tags="inventory")
             
         if inventory.owner == self.game.player:
-            canvas.create_text(left + len(f"Gold: {inventory.owner.balance}")*ps, top + pad + 2 * ps, text=f"Gold: {inventory.owner.balance}", font=self.labelFont, fill=palette[0], tags="inventory")
-            canvas.create_text(left + w / 2, top + pad + 2 * ps, text=f"{inventory.owner.name}'s Inventory", font=self.labelFont, fill=palette[0], tags="inventory")
-            canvas.create_text(left + w - quest_window_space/2, top + pad + 2 * ps, text="Active Quests", font=self.labelFont, fill=palette[0], tags="inventory")
+            canvas.create_text(left + len(f"Gold: {inventory.owner.balance}")*ps, top + pad + 2 * ps, text=f"Gold: {inventory.owner.balance}", font=labelFont, fill=palette[0], tags="inventory")
+            canvas.create_text(left + w / 2, top + pad + 2 * ps, text=f"{inventory.owner.name}'s Inventory", font=labelFont, fill=palette[0], tags="inventory")
+            canvas.create_text(left + w - quest_window_space/2, top + pad + 2 * ps, text="Active Quests", font=labelFont, fill=palette[0], tags="inventory")
             
             helpp = 0
             for i, quest in enumerate(self.game.quests):
@@ -741,11 +805,11 @@ class App(ctk.CTk):
                 else:
                     helpp += 1
                     quest_text = f"{quest.name}: {quest.description}"
-                    canvas.create_text(left + w - quest_window_space/2, top + pad + helpp * 20 * ps-10*ps, text=quest_text, font=self.textFont, fill=palette[0], anchor="n", width=quest_window_space - 4 * ps, tags="inventory")
+                    canvas.create_text(left + w - quest_window_space/2, top + pad + helpp * 20 * ps-10*ps, text=quest_text, font=textFont, fill=palette[0], anchor="n", width=quest_window_space - 4 * ps, tags="inventory")
         else:
-            canvas.create_text(left + w / 2, top + pad + 2 * ps, text=f"{inventory.owner.name}", font=self.labelFont, fill=palette[0], tags="inventory")
-        canvas.create_text(left + pad, top + h - description_space + 2 * ps, text=f"{inventory.selected_item.name}: {inventory.selected_item.description}\nValue: {inventory.selected_item.value}" if inventory.selected_item else "No item selected", font=self.textFont, fill=palette[0], anchor="nw", width=w - 2 * pad, tags="inventory")
-        canvas.create_text(left + pad, top + h - description_space + 15 * ps, text=self.build_item_hint(inventory, inventory.selected_item),fill="#ffff00",font=self.textFont, tags="inventory", anchor="nw")
+            canvas.create_text(left + w / 2, top + pad + 2 * ps, text=f"{inventory.owner.name}", font=labelFont, fill=palette[0], tags="inventory")
+        canvas.create_text(left + pad, top + h - description_space + 2 * ps, text=f"{inventory.selected_item.name}: {inventory.selected_item.description}\nValue: {inventory.selected_item.value}" if inventory.selected_item else "No item selected", font=textFont, fill=palette[0], anchor="nw", width=w - 2 * pad, tags="inventory")
+        canvas.create_text(left + pad, top + h - description_space + 15 * ps, text=self.build_item_hint(inventory, inventory.selected_item),fill="#ffff00",font=textFont, tags="inventory", anchor="nw")
         canvas.tag_raise("inventory")
             
     def close_inventory(self):
@@ -782,6 +846,13 @@ class App(ctk.CTk):
         game = self.game
         place = game.current
         player = game.player
+        if key == "f3": #debug
+            self.debugOverlay = not self.debugOverlay
+            if self.debugOverlay:
+                self.draw_debug_overlay()
+            else:
+                self.canvas.delete("debug")
+            return
         if key == "e" and not self.inventoryOpen:
             nearby = self.nearby()
             if nearby and isinstance(nearby[0], Container):
@@ -825,18 +896,6 @@ class App(ctk.CTk):
             self.close_inventory()
         elif (key == "r" or key == "leftMouseButton") and isinstance(player.inventory.equipped_item, Gun) and not self.inventoryOpen:#redo
             player.inventory.equipped_item.reload()
-            self.update_hud()
-            #add redraw of ammo count later
-        elif key == "f" and isinstance(player.inventory.equipped_item, Gun) and not self.inventoryOpen:
-            gun = player.inventory.equipped_item
-            if gun.current_ammo > 0:
-                closest_enemy = self.get_closest_enemy()
-                if closest_enemy is None:
-                    direction = keymap.get(self.facing.lower(), (0, -1))
-                else:
-                    direction = gun.aim(closest_enemy, player)  
-                for projectile in gun.shoot_projectiles(direction=direction, owner=player):
-                    self.place_projectile(projectile)
             self.update_hud()
         elif self.inventoryOpen and key in keymap.keys():
             slots = max(math.ceil(math.sqrt(self.currentInventory.space))**2, 25)
