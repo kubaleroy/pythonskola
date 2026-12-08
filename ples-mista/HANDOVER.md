@@ -23,8 +23,12 @@ or the admin password. `data.json` is already in `.gitignore`.
 | File | What it is |
 |---|---|
 | `server.py` | The whole backend. Python standard library only. Serves the page and the API, and stores reservations. |
-| `index.html` | The page classmates see (Czech UI, works on phones). |
-| `layout.json` | The map: every table's number, position, number of chairs, neighbours. |
+| `tickets.py` | Reads the ticket workbook (who has how many seated tickets). |
+| `index.html`, `app.js`, `style.css` | The page classmates see (Czech UI, works on phones). No inline code, so a strict CSP applies. |
+| `layout.json` | The map: every table's number, position, number of chairs, neighbours. Made by `make_layout.py`. |
+| `make_layout.py` | Builds `layout.json` from positions measured on the venue's plans. |
+| `test_server.py` | Tests: `python3 -m unittest test_server.py` |
+| `tickets.json` | Created at runtime next to `data.json`: the last ticket list read. Holds names, never commit it. |
 | `README.md` | Short version of this document. |
 | `data.json` | Created at runtime: the reservations. **Back this up.** |
 
@@ -52,6 +56,15 @@ Open `http://<server-address>:8000` and send that link to the class.
 | `PLES_DATA` | `data.json` next to `server.py` | Where reservations are stored |
 | `PLES_MAX_SEATS` | `10` | Most seats one person can hold (self + family) |
 | `PLES_LOCKED` | *(off)* | `1` = picking closed; the map stays visible but read-only |
+| `PLES_TICKETS_URL` | *(empty)* | The class's ticket workbook (SharePoint share link, `.xlsx` link or file). Turns on the name list and per-person limits; see section 5a. |
+| `PLES_TICKETS_FORM` | *(empty)* | Link to the form where people write down their tickets (shown when they have none or too few) |
+| `PLES_TICKETS_EVERY` | `300` | Seconds between re-reading the workbook |
+| `PLES_CODE` | *(empty)* | Access code. When set, the API answers only with it; share the link as `https://…/?k=CODE`. Recommended: the page shows classmates' names. |
+| `PLES_TRUST_PROXY` | `0` | `1` behind one reverse proxy (Tailscale, nginx, Caddy), so the limits below count real visitor IPs |
+| `PLES_WRITE_LIMIT` | `120` | Changes per IP per 5 minutes |
+| `PLES_DEVICE_LIMIT` | `40` | Devices per IP per hour that may change seats |
+| `PLES_MAX_CONNECTIONS` | `200` | Open connections at once (each open page holds one) |
+| `PLES_CORS_ORIGIN` | *(empty)* | Only if the page is hosted on another site: that site's origin |
 
 Settings are read at start-up, so **restart the server after changing one**.
 Reservations survive a restart because they're in `data.json`.
@@ -118,7 +131,8 @@ Enter the `PLES_ADMIN` password.
 
 - **Free anyone's seat:** tap the table. Taken chairs get an "uvolnit (správce)" link.
 - **Download the list:** "Stáhnout seznam (CSV pro Excel)". Columns: floor, table, chair,
-  who sits there, who booked it, time.
+  who sits there, who booked it, time. The password is sent in a header, never in the address.
+  Names starting with `=`, `+`, `-` or `@` get a `'` in front so Excel doesn't run them as formulas.
 - **Close picking:** restart with `PLES_LOCKED=1`. Everyone sees the final map, nobody can change it.
 - **Start over:** stop the server, delete `data.json`, start it again.
 
@@ -149,7 +163,42 @@ There are no accounts or passwords for classmates. As a result:
 
 ---
 
+## 5a. Ticket list (who may book how many seats)
+
+With `PLES_TICKETS_URL` set, "Tvoje jméno" becomes a list of the names in the class's ticket
+workbook (`listky_4L.xlsx`), and each person may hold as many seats as they have **seated**
+tickets ("Sezení") there. Someone with no seated tickets, or who wants one seat more than
+they have, gets a pop-up with a link to the form (`PLES_TICKETS_FORM`) and an "I've filled
+it in, check again" button.
+
+- The server reads the workbook at start and then every `PLES_TICKETS_EVERY` seconds (5 min).
+  "Check again" reads it at once, but at most once a minute for everyone.
+- Counting follows the workbook's own rule: only the **last** entry of each name counts, and
+  an answer from Microsoft Forms (sheet `Form1`) wins over the typed sheet `Formulář`. The
+  totals in `Data` are formulas that may lag, so they're worked out from the entries instead.
+- If SharePoint can't be reached, the last list read (`tickets.json`) stays in force.
+- If someone's tickets go **down** below the seats they already hold, nothing is taken away;
+  their panel says so and they can't add more. Check the CSV before printing.
+- Without a workbook, a hand-written `tickets.json` next to `data.json` (`{"Name": seats}`)
+  does the same.
+- The workbook link must be shared as "anyone with the link". Prefer **view-only**: an
+  editable link lets anyone who has it change everyone's ticket counts.
+
+## 5b. Security (for a public link)
+
+- Strict Content-Security-Policy and the usual headers; no cross-site API use unless `PLES_CORS_ORIGIN`.
+- Limits per visitor IP: changes (`PLES_WRITE_LIMIT`), new devices (`PLES_DEVICE_LIMIT`), open
+  pages, and 10 wrong admin passwords / access codes per 15 minutes.
+- At most `PLES_MAX_CONNECTIONS` open connections; slow clients are cut off after 20 s.
+- Behind a proxy set `PLES_TRUST_PROXY=1`, or every visitor looks like the proxy.
+
 ## 6. Changing the map (`layout.json`)
+
+The map is the **Společenský sál, Kongresové centrum Praha**, drawn from the venue's printed
+plans (turned so the bar is at the top). `make_layout.py` holds the measured positions and
+writes `layout.json`; to change which tables the class may book, edit `L` in it and run
+`python3 make_layout.py`. Neighbours (`near`) are tables whose centres are close (65 units
+downstairs, 76 on the balcony). Small fixes can also be made in `layout.json` by hand:
 
 Each table is one line, for example:
 
@@ -175,17 +224,18 @@ tables' `near` lists.
 
 ## 7. Open questions (read from photos, please confirm)
 
-1. **Chairs per table** are set to **4**. That gives 80 seats downstairs and 76 on the balcony,
-   which matches the blue notes on the plan (48 + 32, and 76). The blue **"64"** on the balcony
-   sheet is unexplained.
-2. **Balcony tables 151–152** are included as L. If they're actually red (F), set
-   `"pick": false` for them.
-3. **Tables 102–104** have a blue box drawn over them on the plan. They're included. If
-   that box means "removed", exclude them.
+1. **Chairs per table** are set to **4**. Downstairs L = 85–92 and 99–110: 20 tables, 80 seats
+   (the blue "32" + "48" on the plan).
+2. **Balcony L** is now the **brown** tables: 114–121 (inner row) and 155–162 (outer row), 16 tables,
+   **64 seats** (the blue "64"). 113 and 151–154 look red (F) on the photo and are left out; the blue
+   "76" would be 3 more tables. If those are ours after all, add them to `L` in `make_layout.py`.
+3. **Tables 102–104** have a blue mark drawn over them and the stairs on the plan. They're included.
+   If that means "removed", take them out of `L`.
 4. **Tables across the gap between blocks** (91↔90, 89↔88, 87↔86) count as neighbours.
-   If that gap is a real aisle, remove those pairs from `near`.
-5. **Max 10 per person, but two neighbouring tables seat only 8** (with 4 chairs each).
-   A family of 9–10 can't fit unless tables have more chairs.
+   If that gap is a real aisle, lower the distance in `make_layout.py`.
+5. **The class has 110 seated tickets** and 144 L seats. Families of up to 12 fit at the long
+   tables of three (99–101, 102–104) or 4 neighbouring balcony tables; in the middle block
+   (85–92) at most 8.
 
 ---
 
@@ -204,7 +254,8 @@ tables' `near` lists.
 
 ## 9. API (for anyone extending it)
 
-All responses are JSON. Every client sends `X-Token: <random id>` to identify itself.
+All responses are JSON. Every client sends `X-Token: <random id>` to identify itself, and
+`X-Code: <code>` when `PLES_CODE` is set (otherwise `401` with `code: "access"`).
 
 | Method & path | Body | Does |
 |---|---|---|
@@ -214,8 +265,10 @@ All responses are JSON. Every client sends `X-Token: <random id>` to identify it
 | `POST /api/guest` | `{seat, guest}` | Rename who sits on one of your seats |
 | `POST /api/rename` | `{name}` | Change your own name on all your seats |
 | `POST /api/admin/release` | `{seat}` + header `X-Admin` | Admin: free any seat |
-| `GET /api/export.csv?key=<password>` | – | Admin: CSV of all bookings |
+| `POST /api/admin/export` | header `X-Admin` | Admin: CSV of all bookings |
+| `POST /api/tickets/refresh` | `{}` | Read the ticket workbook again now (at most once a minute) |
 
 Seat IDs are `<table>-<chair>`, e.g. `87-2`. State looks like
 `{"version": 12, "locked": false, "maxSeats": 10, "seats": {"87-2": {"n": "Owner", "g": "máma"}}, "mine": ["87-2"]}`.
-Refusals come back as `{"error": "...", "code": "far" | "max" | null}` with status 4xx.
+With a ticket list, state also has `"tickets": [{"n": name, "s": seated tickets}]` and `"ticketsForm"`.
+Refusals come back as `{"error": "...", "code": "far" | "max" | "tickets" | "limit" | "access" | null}` with status 4xx.

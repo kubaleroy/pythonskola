@@ -3,7 +3,9 @@
 Classmates open the page, type their name, tap a brown table and pick a chair.
 Every open page updates live within a second when anyone sits down or leaves.
 
-Only Python 3.8+ is needed, with no extra packages.
+Only Python 3.8+ is needed, with no extra packages. The map is the Společenský sál of
+Kongresové centrum Praha (both floors); with a ticket list, people pick their name and get
+as many seats as they have seated tickets. Tests: `python3 -m unittest test_server.py`.
 Full handover (hosting, admin, checklist, open questions): [HANDOVER.md](HANDOVER.md).
 
 ## Run it
