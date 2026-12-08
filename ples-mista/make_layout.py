@@ -20,6 +20,9 @@ L = {
     "ground": [*range(85, 93), *range(99, 111)],          # 20 tables, 80 seats
     "balcony": [*range(114, 122), *range(155, 163)],      # 16 tables, 64 seats
 }
+# The two balcony rows along the lower side look side by side on the plan but are on
+# different floors: they are never neighbours, and the map draws a line between them.
+BALCONY_LEVELS = {**{n: 1 for n in range(113, 125)}, **{n: 2 for n in range(151, 168)}}
 SEATS = 4  # chairs per table: two on each long side
 
 # Other classes, only for colouring their tables (as coloured on the plans).
@@ -130,7 +133,7 @@ def balcony_tables():
     return out
 
 
-def make_floor(fid, name, width, x0, view_h, tables, groups, pick, near_dist, size, decor, focus):
+def make_floor(fid, name, width, x0, view_h, tables, groups, pick, near_dist, size, decor, focus, levels=None):
     group_of = {n: g for g, nums in groups.items() for n in nums}
     w, h = size
     items = []
@@ -140,9 +143,11 @@ def make_floor(fid, name, width, x0, view_h, tables, groups, pick, near_dist, si
              "pick": n in pick, "group": "L" if n in pick else group_of.get(n, "")}
         items.append(t)
     bookable = [t for t in items if t["pick"]]
+    level = lambda t: (levels or {}).get(int(t["id"]), 0)
     for t in bookable:
         t["near"] = sorted((o["id"] for o in bookable
-                            if o is not t and math.dist((t["x"], t["y"]), (o["x"], o["y"])) <= near_dist), key=int)
+                            if o is not t and level(o) == level(t)
+                            and math.dist((t["x"], t["y"]), (o["x"], o["y"])) <= near_dist), key=int)
     items.sort(key=lambda t: int(t["id"]))
     return {"id": fid, "name": name, "viewBox": f"0 0 {width} {view_h}", "chair": 5.5, "focus": focus,
             "decor": decor, "tables": items}
@@ -184,8 +189,13 @@ def balcony():
         {"type": "area", "cls": "stairs", "points": p([(380, 608), (420, 604), (422, 648), (382, 652)])},
         {"type": "label", "x": 405, "y": 1010, "text": "učitelé", "group": "U"},
     ]
+    # dashed line between the two lower rows, which are on different floors
+    split = rotate_to_portrait([(430, 621), (600, 607), (800, 586), (900, 574), (945, 568)], width, x0)
+    (a, b), (c, d), (lx, ly) = rotate_to_portrait([(600, 607), (800, 586), (660, 601)], width, x0)
+    decor.append({"type": "split", "points": pts(split), "label": "jiné patro", "x": lx, "y": ly,
+                  "rot": round(math.degrees(math.atan2(d - b, c - a))) - 180})
     return make_floor("balkon", "Balkon", width, x0, 1090, balcony_tables(), GROUPS_BALCONY, set(L["balcony"]),
-                      76, (10, 20), decor, [70, 280, 160, 420])
+                      76, (10, 20), decor, [70, 280, 160, 420], BALCONY_LEVELS)
 
 
 def main():

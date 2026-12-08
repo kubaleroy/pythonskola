@@ -184,6 +184,9 @@
         }
       } else if (d.type === 'label') {
         el('text', { x: d.x, y: d.y, class: `glabel g-${d.group}` }, svg).textContent = d.text;
+      } else if (d.type === 'split') {  // a line between places on different floors
+        el('polyline', { points: d.points, class: 'split' }, svg);
+        if (d.label) el('text', { class: 'slabel', transform: `translate(${d.x} ${d.y}) rotate(${d.rot || 0})` }, svg).textContent = d.label;
       }
     }
 

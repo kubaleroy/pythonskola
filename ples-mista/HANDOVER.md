@@ -198,7 +198,9 @@ The map is the **Společenský sál, Kongresové centrum Praha**, drawn from the
 plans (turned so the bar is at the top). `make_layout.py` holds the measured positions and
 writes `layout.json`; to change which tables the class may book, edit `L` in it and run
 `python3 make_layout.py`. Neighbours (`near`) are tables whose centres are close (65 units
-downstairs, 76 on the balcony). Small fixes can also be made in `layout.json` by hand:
+downstairs, 76 on the balcony). The two balcony rows 113–124 and 151–167 are on different
+floors (`BALCONY_LEVELS`), so they are never neighbours, and a dashed "jiné patro" line
+(decor type `split`) is drawn between them. Small fixes can also be made in `layout.json` by hand:
 
 Each table is one line, for example:
 
