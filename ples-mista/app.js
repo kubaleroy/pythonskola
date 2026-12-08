@@ -75,8 +75,7 @@
     const on = ticketMode();
     $('name').hidden = on; $('name-pick').hidden = !on;
     $('sheet-name').hidden = on; $('sheet-name-pick').hidden = !on;
-    $('sheet-name-label').textContent = on ? 'Nejdřív vyber svoje jméno' : 'Nejdřív napiš svoje jméno';
-    if (!on) { $('ticketinfo').hidden = true; return; }
+        if (!on) { $('ticketinfo').hidden = true; return; }
     const people = [...state.tickets].sort((a, b) => a.n.localeCompare(b.n, 'cs'));
     const sig = JSON.stringify(people);
     if (sig !== namesSig) {
@@ -84,7 +83,7 @@
       const wanted = $('name-pick').value || localStorage.getItem('ples-name') || '';
       for (const sel of [$('name-pick'), $('sheet-name-pick')]) {
         sel.length = 1;  // keep "— vyber své jméno —"
-        for (const p of people) sel.add(new Option(p.s ? `${p.n} (${listky(p.s)})` : `${p.n} – nemá lístky`, p.n));
+        for (const p of people) sel.add(new Option(`${p.n} (${listky(p.s)})`, p.n));
       }
       const match = people.find((p) => norm(p.n) === norm(wanted));
       $('name-pick').value = match ? match.n : '';
@@ -94,9 +93,13 @@
     info.hidden = !name;
     if (name) {
       info.className = 'ticketinfo' + (n ? '' : ' warn');
-      info.textContent = n
-        ? `Máš zapsané ${listky(n)} na sezení, vybráno ${state.mine.length} z ${n} míst.`
-        : 'Nemáš zapsané žádné lístky na sezení. Bez nich si místo vybrat nejde.';
+      info.textContent = n ? `Vybráno ${state.mine.length} z ${n}` : 'Nemáš lístky. ';
+      if (!n && state.ticketsForm) {
+        const a = document.createElement('a');
+        a.href = state.ticketsForm; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.textContent = 'Zapsat lístky ↗';
+        info.appendChild(a);
+      }
     }
   }
 
@@ -116,16 +119,16 @@
     try {
       apply(await api('/api/tickets/refresh', { method: 'POST', body: {} }));
       const now = ticketsOf(getName()) || 0;
-      if (now > before) { $('tix').close(); toast(`Lístky jsou tu: ${listky(now)} na sezení.`); }
-      else toast('Zatím tu nejsou. Po odeslání formuláře to může chvíli trvat, zkus to za pár minut.', true);
+      if (now > before) { $('tix').close(); toast(`Máš ${listky(now)}.`); }
+      else toast('Zatím nic, zkus to za pár minut.', true);
     } catch (e) { toast(e.message, true); }
   };
   function ticketProblem(adding) {
     if (!ticketMode()) return '';
     const name = getName(), n = ticketsOf(name) || 0;
-    if (!n) return `${name}: nemáš zapsané žádné lístky na sezení. Nejdřív si je zapiš ve formuláři, pak si tu vybereš místo.`;
+    if (!n) return 'Nemáš zapsané lístky.';
     if (adding && state.mine.length >= n) {
-      return `Máš zapsané ${listky(n)} na sezení a tolik míst už máš vybraných. Pro další místo si nejdřív dopiš lístky ve formuláři.`;
+      return `Všechny tvoje lístky (${n}) už mají místo.`;
     }
     return '';
   }
@@ -405,7 +408,7 @@
     box.textContent = '';
     if (!state.mine.length) {
       box.className = 'mine';
-      box.textContent = state.locked ? 'Výběr míst je uzavřený.' : 'Zatím nemáš místo. Vyber stůl v plánku nebo v seznamu stolů.';
+      box.textContent = state.locked ? 'Výběr míst je uzavřený.' : 'Zatím nemáš místo.';
     } else {
       box.className = 'mine has';
       const head = document.createElement('div'); head.className = 'minehead';
@@ -435,11 +438,9 @@
         const p = document.createElement('p'); p.className = 'tip';
         const max = allowance();
         p.textContent = n < max
-          ? `Bere někdo z rodiny? Přidej ${(k => k === 1 ? 'ještě 1 místo' : `až ${k} ${k < 5 ? 'další místa' : 'dalších míst'}`)(max - n)} u stejného nebo sousedního stolu.`
-          : n > max && ticketMode()
-            ? `Máš víc míst (${n}) než zapsaných lístků (${max}). Uvolni ${n - max}, nebo si dopiš lístky.`
-            : ticketMode() ? `Máš vybraná místa pro všechny svoje lístky (${max}).` : `Máš maximum ${max} míst.`;
-        box.appendChild(p);
+          ? `Můžeš přidat ještě ${max - n} u stejného nebo vedlejšího stolu.`
+          : n > max && ticketMode() ? `Máš víc míst než lístků (${max}), uvolni ${n - max}.` : '';
+        if (p.textContent) box.appendChild(p);
       }
     }
 
@@ -452,7 +453,7 @@
     const ul = $('people'); ul.textContent = '';
     if (!rows.length) {
       const li = document.createElement('li'); li.className = 'empty';
-      li.textContent = q ? 'Nikdo takový.' : 'Zatím nikdo nemá místo. Buď první!';
+      li.textContent = q ? 'Nikdo takový.' : 'Zatím nikdo.';
       ul.appendChild(li);
     }
     for (const r of rows) {
@@ -494,10 +495,10 @@
     if (mine) s2.textContent = state.seats[sid].g || `${state.seats[sid].n} (ty)`;
     else if (w) s2.textContent = whoLong(sid);
     else if (state.locked) s2.textContent = 'volné';
-    else if (!hasSeats) s2.textContent = 'Sednout si sem';
-    else if (!ok) s2.textContent = 'Přesunout se sem';
-    else if (state.mine.length >= allowance()) s2.textContent = ticketMode() ? 'volné (bez lístku)' : 'volné';
-    else s2.textContent = '+ Přidat místo';
+    else if (!hasSeats) s2.textContent = 'Vybrat';
+    else if (!ok) s2.textContent = 'Přesunout sem';
+    else if (state.mine.length >= allowance()) s2.textContent = 'volné';
+    else s2.textContent = '+ Přidat';
     b.append(s1, s2);
     if (!w && !state.locked) b.onclick = () => claim(sid);
     if (mine && !state.locked) {
@@ -525,8 +526,7 @@
     $('sheet-guestfield').hidden = !canAdd;
     const far = $('sheet-far');
     far.hidden = !(hasSeats && !ok && !state.locked);
-    far.textContent = 'Tenhle stůl není vedle tvých míst. Všechna tvoje místa musí být u jednoho stolu nebo u sousedních stolů. '
-      + 'Když si tu vybereš židli, přesuneš se sem a ostatní tvoje místa se uvolní.';
+    far.textContent = 'Není vedle tvého stolu. Když si tu vybereš, přesuneš se sem.';
 
     // chairs drawn on both sides of the table, like in the hall
     const ids = seatIds(table), per = Math.ceil(ids.length / 2);
@@ -546,7 +546,7 @@
       name = ticketMode() ? $('sheet-name-pick').value : $('sheet-name').value.replace(/\s+/g, ' ').trim();
       if (name.length < 2) {
         $('sheet-namefield').hidden = false; (ticketMode() ? $('sheet-name-pick') : $('sheet-name')).focus();
-        toast(ticketMode() ? 'Nejdřív vyber svoje jméno.' : 'Nejdřív napiš svoje jméno.', true); return;
+        toast(ticketMode() ? 'Vyber jméno.' : 'Napiš jméno.', true); return;
       }
       if (ticketMode()) $('name-pick').value = name; else $('name').value = name;
       localStorage.setItem('ples-name', name);
@@ -556,7 +556,7 @@
     let move = forceMove;
     if (!move && state.mine.length && !allowed(tid)) {
       const n = state.mine.length;
-      if (!confirm(`Stůl ${tid} není vedle tvých míst.\n\nPřesunout se sem? ${n === 1 ? 'Tvoje dosavadní místo se uvolní.' : `Tvoje dosavadní místa (${n}) se uvolní.`}`)) return;
+      if (!confirm(`Přesunout se ke stolu ${tid}? ${n === 1 ? 'Současné místo' : 'Současná místa'} se uvolní.`)) return;
       move = true;
     }
     const adding = state.mine.length > 0 && !move;
@@ -569,11 +569,11 @@
       if (adding) {
         toast(`Přidáno: ${seatLabel(sid)}${guest ? ` pro ${guest}` : ''}.`);
       } else {
-        toast(`Hotovo, sedíš na místě ${seatLabel(sid)}.`);
+        toast(`Hotovo: ${seatLabel(sid)}.`);
         setTimeout(() => $('sheet').open && $('sheet').close(), 600);
       }
     } catch (e) {
-      if (e.code === 'far' && !move && confirm(`${e.message}\n\nPřesunout se sem? Tvoje ostatní místa se uvolní.`)) return claim(sid, true);
+      if (e.code === 'far' && !move && confirm(`${e.message}\n\nPřesunout se sem? Ostatní místa se uvolní.`)) return claim(sid, true);
       if (e.code === 'far') return;
       if (e.code === 'tickets') return showTickets(e.message);
       toast(e.message, true);
@@ -590,7 +590,7 @@
 
   async function editGuest(sid) {
     const s = state.seats[sid];
-    const v = prompt(`Kdo bude sedět na místě ${seatLabel(sid)}?\n(Nech prázdné, pokud tu sedíš ty.)`, s.g || '');
+    const v = prompt(`Kdo sedí na ${seatLabel(sid)}? (prázdné = ty)`, s.g || '');
     if (v === null) return;
     try { apply(await api('/api/guest', { method: 'POST', body: { seat: sid, guest: v.replace(/\s+/g, ' ').trim() } })); }
     catch (e) { toast(e.message, true); }
@@ -662,7 +662,7 @@
     renderNames(); paintMap(); drawTabs(); renderChips(); renderSide(); renderSheet();
     const banner = $('banner');
     banner.hidden = !s.locked;
-    banner.textContent = s.locked ? 'Výběr míst je uzavřený. Plánek už se jen zobrazuje.' : '';
+    banner.textContent = s.locked ? 'Výběr míst je uzavřený.' : '';
   }
 
   function setLive(ok) {
@@ -697,7 +697,7 @@
     } catch (e) {
       setLive(false);
       const b = $('banner'); b.hidden = false;
-      b.textContent = 'Nepodařilo se načíst plánek. Je server spuštěný?';
+      b.textContent = 'Plánek se nenačetl.';
       return;
     }
     if (layout.venue) $('venue').textContent = layout.venue;

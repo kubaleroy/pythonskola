@@ -100,7 +100,7 @@ input:focus, select:focus { border-color: var(--brown); box-shadow: 0 0 0 3px va
 }
 #map:active { cursor: grabbing; }
 @media (min-width: 960px) { #map { height: 74vh; } }
-.maphint { margin: 8px 2px 0; font-size: .78rem; color: var(--muted); }
+.ticketinfo a { color: inherit; font-weight: 700; }
 
 #map .area.hall { fill: #fbf7f1; stroke: #6f6358; stroke-width: 4; stroke-linejoin: round; }
 #map .area.bar { fill: #e8d7c3; stroke: #8f7d6c; stroke-width: 1.2; }

@@ -256,11 +256,10 @@ class Store:
 
     def _check_name(self, name, token):
         if len(name) < 2:
-            raise Refused(400, "Napiš své jméno (aspoň 2 znaky).")
+            raise Refused(400, "Napiš jméno.")
         for k, v in self.seats.items():
             if v["name"].casefold() == name.casefold() and v["token"] != token:
-                raise Refused(409, f"Jméno „{name}“ už má místo {k.replace('-', '/')} z jiného zařízení. "
-                                   "Napiš jméno přesněji, nebo požádej správce, ať ho uvolní.")
+                raise Refused(409, f"„{name}“ už má místo {k.replace('-', '/')} z jiného zařízení.")
 
     # ---------- ticket list ----------
     def set_tickets(self, by_name):
@@ -278,10 +277,9 @@ class Store:
             return name, MAX_SEATS
         entry = self.tickets.get(tickets.norm(name))
         if entry is None:
-            raise Refused(403, f"Jméno „{name}“ není v seznamu lístků. Vyber své jméno ze seznamu, "
-                               "nebo si nejdřív zapiš lístky ve formuláři.", "tickets")
+            raise Refused(403, f"„{name}“ není v seznamu lístků.", "tickets")
         if entry[1] <= 0:
-            raise Refused(403, f"{entry[0]}: nemáš zapsané žádné lístky na sezení. Nejdřív si je zapiš ve formuláři.",
+            raise Refused(403, "Nemáš zapsané lístky.",
                           "tickets")
         return entry
 
@@ -320,15 +318,13 @@ class Store:
             else:
                 mine_after = mine
                 if len(mine) >= allowed and self.tickets is not None:
-                    raise Refused(409, f"Máš zapsané {listky(allowed)} na sezení a tolik míst už máš. "
-                                       "Pro další místo si nejdřív dopiš lístky ve formuláři.", "tickets")
+                    raise Refused(409, f"Všechny tvoje lístky ({allowed}) už mají místo.", "tickets")
                 if len(mine) >= allowed:
                     raise Refused(409, f"Jeden člověk může mít nejvýš {MAX_SEATS} míst.", "max")
                 table = self._table(seat)
                 for t in {self._table(s) for s in mine}:
                     if t != table and table not in self.near.get(t, ()):
-                        raise Refused(409, f"Stůl {table} není hned vedle stolu {t}. Všechna tvoje místa "
-                                           "musí být u jednoho stolu nebo u sousedních stolů.", "far")
+                        raise Refused(409, f"Stůl {table} není vedle stolu {t}.", "far")
             if not guest and any(not self.seats[s]["guest"] for s in mine_after):
                 guest = "host"
             for s in mine:
@@ -355,8 +351,7 @@ class Store:
             if held:
                 name, allowed = self._person(name)
                 if len(held) > allowed:
-                    raise Refused(409, f"Na jméno {name} jsou zapsané jen {listky(allowed)} na sezení, "
-                                       f"ale ty máš {len(held)} míst. Nejdřív nějaká uvolni.", "tickets")
+                    raise Refused(409, f"{name} má jen {listky(allowed)}, ty máš {len(held)} míst.", "tickets")
             mine = [s for s in held if self.seats[s]["name"] != name]
             for s in mine:
                 self.seats[s]["name"] = name
@@ -517,7 +512,7 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if given:  # a wrong code counts as a failed attempt; a missing one (first visit) doesn't
             AUTH_FAILS.hit(ip)
-        self._error(401, "Chybí nebo nesedí přístupový kód. Otevři odkaz, který jsi dostal/a od třídy.", "access")
+        self._error(401, "Chybí přístupový kód.", "access")
         return False
 
     def _check_admin(self):
@@ -606,7 +601,7 @@ class Handler(BaseHTTPRequestHandler):
 
         token = self._token()
         if not token:
-            return self._error(400, "Chybí identifikace zařízení, obnov stránku.")
+            return self._error(400, "Obnov stránku.")
         if LOCKED:
             return self._error(423, "Výběr míst je už uzavřený.")
         ip = self.client_ip()

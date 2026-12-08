@@ -24,7 +24,7 @@
 
   <section class="card codebox" id="codebox" hidden>
     <h2>Přístupový kód</h2>
-    <p>Otevři odkaz, který jsi dostal/a od třídy, nebo sem napiš kód z něj.</p>
+    <p>Napiš kód z odkazu.</p>
     <form id="code-form" class="row">
       <input type="text" id="code-in" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Kód" aria-label="Přístupový kód">
       <button class="btn" type="submit">Pokračovat</button>
@@ -50,11 +50,10 @@
           </div>
         </div>
         <svg id="map" xmlns="http://www.w3.org/2000/svg" aria-label="Plánek sálu"></svg>
-        <p class="maphint">Táhni prstem pro posun, roztáhni dvěma prsty pro přiblížení. Klepni na hnědý stůl.</p>
       </section>
 
       <section class="card">
-        <h2>Stoly L na tomto patře</h2>
+        <h2>Stoly</h2>
         <div class="chips" id="chips"></div>
       </section>
     </main>
@@ -63,7 +62,7 @@
       <section class="card">
         <label class="field">Tvoje jméno
           <input type="text" id="name" maxlength="40" placeholder="Jméno Příjmení" autocomplete="name">
-          <select id="name-pick" hidden><option value="">— vyber své jméno —</option></select>
+          <select id="name-pick" hidden><option value="">Vyber jméno</option></select>
         </label>
         <p class="ticketinfo" id="ticketinfo" hidden></p>
         <div id="mine" class="mine">Zatím nemáš místo.</div>
@@ -90,8 +89,8 @@
           <button class="btn" type="submit">Přihlásit</button>
         </form>
         <div id="admin-on" hidden>
-          <p>Přihlášen/a. U obsazených míst teď můžeš místo uvolnit.</p>
-          <button type="button" class="btn ghost" id="export">Stáhnout seznam (CSV pro Excel)</button>
+          
+          <button type="button" class="btn ghost" id="export">Stáhnout CSV</button>
         </div>
       </section>
     </aside>
@@ -107,13 +106,13 @@
       </div>
       <button class="x" value="close" aria-label="Zavřít">✕</button>
     </header>
-    <label class="field namefield" id="sheet-namefield" hidden><span id="sheet-name-label">Nejdřív napiš svoje jméno</span>
+    <label class="field namefield" id="sheet-namefield" hidden><span id="sheet-name-label">Tvoje jméno</span>
       <input type="text" id="sheet-name" maxlength="40" placeholder="Jméno Příjmení" autocomplete="name">
-      <select id="sheet-name-pick" hidden><option value="">— vyber své jméno —</option></select>
+      <select id="sheet-name-pick" hidden><option value="">Vyber jméno</option></select>
     </label>
     <p class="far" id="sheet-far" hidden></p>
-    <label class="field namefield" id="sheet-guestfield" hidden>Pro koho je přidané místo? <em>(nepovinné)</em>
-      <input type="text" id="sheet-guest" maxlength="40" placeholder="např. máma, Petr Novák">
+    <label class="field namefield" id="sheet-guestfield" hidden>Pro koho? <em>(nepovinné)</em>
+      <input type="text" id="sheet-guest" maxlength="40" placeholder="např. máma">
     </label>
     <div class="tablepick">
       <div class="side-seats" id="sheet-left"></div>
@@ -126,13 +125,12 @@
 <dialog id="tix" aria-labelledby="tix-title">
   <div class="sheet">
     <header>
-      <h3 id="tix-title">Nejdřív lístky</h3>
+      <h3 id="tix-title">Lístky</h3>
       <button type="button" class="x" id="tix-close" aria-label="Zavřít">✕</button>
     </header>
     <p class="tixmsg" id="tix-msg"></p>
-    <a class="btn block" id="tix-form" target="_blank" rel="noopener noreferrer" href="#">Zapsat lístky ve formuláři ↗</a>
-    <button type="button" class="btn ghost block" id="tix-check">Už mám zapsáno – zkontrolovat</button>
-    <p class="note">Po odeslání formuláře může trvat pár minut, než se tu lístky objeví.</p>
+    <a class="btn block" id="tix-form" target="_blank" rel="noopener noreferrer" href="#">Zapsat lístky ↗</a>
+    <button type="button" class="btn ghost block" id="tix-check">Už mám zapsáno</button>
   </div>
 </dialog>
 
