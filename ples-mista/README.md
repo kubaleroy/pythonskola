@@ -4,6 +4,7 @@ Classmates open the page, type their name, tap a brown table and pick a chair.
 Every open page updates live within a second when anyone sits down or leaves.
 
 Only Python 3.8+ is needed, with no extra packages.
+Full handover (hosting, admin, checklist, open questions): [HANDOVER.md](HANDOVER.md).
 
 ## Run it
 
