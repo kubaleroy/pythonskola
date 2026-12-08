@@ -12,6 +12,7 @@ Environment variables
     PLES_ADMIN  admin password; enables freeing anyone's seat and the CSV export
     PLES_DATA   where reservations are stored (default data.json next to this file)
     PLES_LOCKED set to 1 to close picking (the map stays visible, read-only)
+    PLES_MAX_SEATS  how many seats one person may hold for family/guests (default 8)
 
 Live updates use long polling: a client asks GET /api/state?since=<version>
 and the request waits until something changes (max ~25 s), so every open page
@@ -36,6 +37,7 @@ LOCKED = os.environ.get("PLES_LOCKED", "") not in ("", "0", "false", "no")
 LONG_POLL_SECONDS = 25
 MAX_BODY = 4096
 MAX_NAME = 40
+MAX_SEATS = int(os.environ.get("PLES_MAX_SEATS", "8"))
 
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -47,30 +49,53 @@ STATIC = {
 def load_layout():
     with open(os.path.join(HERE, "layout.json"), encoding="utf-8") as f:
         layout = json.load(f)
-    seats = {}
+    seats, near = {}, {}
     for floor in layout["floors"]:
         for t in floor["tables"]:
             if t.get("pick"):
+                near[t["id"]] = set(t.get("near", []))
                 for n in range(1, t["seats"] + 1):
                     seats[f"{t['id']}-{n}"] = (floor["name"], t["id"], n)
-    return layout, seats
+    # "near" must work both ways, even if layout.json lists it on one side only
+    for tid, others in list(near.items()):
+        for o in others:
+            near.setdefault(o, set()).add(tid)
+    return layout, seats, near
+
+
+def clean(text):
+    return " ".join(str(text or "").split())[:MAX_NAME]
+
+
+class Refused(Exception):
+    def __init__(self, status, message, code=None):
+        super().__init__(message)
+        self.status, self.message, self.code = status, message, code
 
 
 class Store:
-    """Reservations kept in memory and written to a JSON file on every change."""
+    """Reservations kept in memory and written to a JSON file on every change.
 
-    def __init__(self, path, valid_seats):
+    One person (one browser token) may hold up to MAX_SEATS seats for family
+    and guests, but all of them must be at one table or at tables that are
+    "near" each other in layout.json (every pair of their tables must be near).
+    """
+
+    def __init__(self, path, valid_seats, near):
         self.path = path
         self.valid = valid_seats
+        self.near = near
         self.cond = threading.Condition()
         self.version = 1
-        self.seats = {}  # seat id -> {"name", "token", "ts"}
+        self.seats = {}  # seat id -> {"name", "guest", "token", "ts"}
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
             self.version = data.get("version", 1)
             # drop reservations for seats that no longer exist in layout.json
             self.seats = {k: v for k, v in data.get("seats", {}).items() if k in valid_seats}
+            for v in self.seats.values():
+                v.setdefault("guest", "")
 
     def _save(self):
         tmp = self.path + ".tmp"
@@ -83,13 +108,27 @@ class Store:
         self._save()
         self.cond.notify_all()
 
+    def _mine(self, token):
+        return [k for k, v in self.seats.items() if v["token"] == token]
+
+    def _table(self, seat):
+        return self.valid[seat][1]
+
+    def _check_name(self, name, token):
+        if len(name) < 2:
+            raise Refused(400, "Napiš své jméno (aspoň 2 znaky).")
+        for k, v in self.seats.items():
+            if v["name"].casefold() == name.casefold() and v["token"] != token:
+                raise Refused(409, f"Jméno „{name}“ už má místo {k.replace('-', '/')} z jiného zařízení. "
+                                   "Napiš jméno přesněji, nebo požádej správce, ať ho uvolní.")
+
     def public(self, token=None):
-        mine = next((k for k, v in self.seats.items() if token and v["token"] == token), None)
         return {
             "version": self.version,
             "locked": LOCKED,
-            "seats": {k: v["name"] for k, v in self.seats.items()},
-            "mine": mine,
+            "maxSeats": MAX_SEATS,
+            "seats": {k: {"n": v["name"], "g": v["guest"]} for k, v in self.seats.items()},
+            "mine": sorted(self._mine(token)) if token else [],
         }
 
     def wait_state(self, since, token):
@@ -98,32 +137,60 @@ class Store:
                 self.cond.wait_for(lambda: self.version != since, timeout=LONG_POLL_SECONDS)
             return self.public(token)
 
-    def claim(self, seat, name, token):
+    def claim(self, seat, name, guest, token, move=False):
         with self.cond:
             if seat not in self.valid:
-                return 404, "Tohle místo neexistuje."
+                raise Refused(404, "Tohle místo neexistuje.")
+            self._check_name(name, token)
             holder = self.seats.get(seat)
-            if holder and holder["token"] == token:
-                if holder["name"] != name:
-                    holder["name"] = name
-                    self._changed()
-                return 200, None
+            if holder and holder["token"] != token:
+                who = holder["guest"] or holder["name"]
+                raise Refused(409, f"Místo už je obsazené ({who}).")
             if holder:
-                return 409, f"Místo už je obsazené ({holder['name']})."
-            for k, v in self.seats.items():
-                if v["name"].casefold() == name.casefold() and v["token"] != token:
-                    return 409, (f"Jméno „{name}“ už sedí na místě {k.replace('-', '/')} (z jiného zařízení). "
-                                 "Napiš jméno přesněji, nebo požádej správce, ať ho uvolní.")
-            # one seat per person: moving frees the old seat
-            for k in [k for k, v in self.seats.items() if v["token"] == token]:
-                del self.seats[k]
-            self.seats[seat] = {"name": name, "token": token, "ts": int(time.time())}
+                return  # already yours
+            mine = self._mine(token)
+            if move:
+                mine_after = []
+            else:
+                mine_after = mine
+                if len(mine) >= MAX_SEATS:
+                    raise Refused(409, f"Jeden člověk může mít nejvýš {MAX_SEATS} míst.", "max")
+                table = self._table(seat)
+                for t in {self._table(s) for s in mine}:
+                    if t != table and table not in self.near.get(t, ()):
+                        raise Refused(409, f"Stůl {table} není hned vedle stolu {t}. Všechna tvoje místa "
+                                           "musí být u jednoho stolu nebo u sousedních stolů.", "far")
+            if not guest and any(not self.seats[s]["guest"] for s in mine_after):
+                guest = "host"
+            for s in mine:
+                if move:
+                    del self.seats[s]
+                else:
+                    self.seats[s]["name"] = name
+            self.seats[seat] = {"name": name, "guest": guest, "token": token, "ts": int(time.time())}
             self._changed()
-            return 200, None
 
-    def release(self, token):
+    def set_guest(self, token, seat, guest):
         with self.cond:
-            mine = [k for k, v in self.seats.items() if v["token"] == token]
+            v = self.seats.get(seat)
+            if not v or v["token"] != token:
+                raise Refused(403, "Tohle místo není tvoje.")
+            if v["guest"] != guest:
+                v["guest"] = guest
+                self._changed()
+
+    def rename(self, token, name):
+        with self.cond:
+            self._check_name(name, token)
+            mine = [s for s in self._mine(token) if self.seats[s]["name"] != name]
+            for s in mine:
+                self.seats[s]["name"] = name
+            if mine:
+                self._changed()
+
+    def release(self, token, seat=None):
+        with self.cond:
+            mine = [s for s in self._mine(token) if seat in (None, s)]
             for k in mine:
                 del self.seats[k]
             if mine:
@@ -139,15 +206,16 @@ class Store:
             rows = sorted(self.seats.items(), key=lambda kv: (self.valid[kv[0]][0], int(self.valid[kv[0]][1]), self.valid[kv[0]][2]))
             out = io.StringIO()
             w = csv.writer(out)
-            w.writerow(["patro", "stul", "misto", "jmeno", "cas"])
+            w.writerow(["patro", "stul", "zidle", "kdo sedi", "rezervoval/a", "cas"])
             for seat, v in rows:
                 floor, table, n = self.valid[seat]
-                w.writerow([floor, table, n, v["name"], time.strftime("%Y-%m-%d %H:%M", time.localtime(v["ts"]))])
+                w.writerow([floor, table, n, v["guest"] or v["name"], v["name"],
+                            time.strftime("%Y-%m-%d %H:%M", time.localtime(v["ts"]))])
             return out.getvalue()
 
 
-LAYOUT, VALID_SEATS = load_layout()
-STORE = Store(DATA_FILE, VALID_SEATS)
+LAYOUT, VALID_SEATS, NEAR = load_layout()
+STORE = Store(DATA_FILE, VALID_SEATS, NEAR)
 
 
 def is_admin(given):
@@ -245,20 +313,21 @@ class Handler(BaseHTTPRequestHandler):
         if LOCKED:
             return self._error(423, "Výběr míst je už uzavřený.")
 
-        if path == "/api/claim":
-            name = " ".join(str(body.get("name", "")).split())[:MAX_NAME]
-            if len(name) < 2:
-                return self._error(400, "Napiš své jméno (aspoň 2 znaky).")
-            status, err = STORE.claim(str(body.get("seat", "")), name, token)
-            if err:
-                return self._error(status, err)
-            return self._send(200, STORE.public(token))
-
-        if path == "/api/release":
-            STORE.release(token)
-            return self._send(200, STORE.public(token))
-
-        self._error(404, "Nenalezeno.")
+        try:
+            if path == "/api/claim":
+                STORE.claim(str(body.get("seat", "")), clean(body.get("name")), clean(body.get("guest")),
+                            token, move=bool(body.get("move")))
+            elif path == "/api/release":
+                STORE.release(token, body.get("seat"))
+            elif path == "/api/guest":
+                STORE.set_guest(token, str(body.get("seat", "")), clean(body.get("guest")))
+            elif path == "/api/rename":
+                STORE.rename(token, clean(body.get("name")))
+            else:
+                return self._error(404, "Nenalezeno.")
+        except Refused as e:
+            return self._send(e.status, {"error": e.message, "code": e.code})
+        self._send(200, STORE.public(token))
 
 
 def main():

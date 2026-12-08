@@ -56,8 +56,18 @@
 
   .mine { margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--brown-xl); font-size: .95rem; }
   .mine.has { background: var(--mine-lt); }
-  .mine strong { display: block; font-size: 1.05rem; }
-  .mine .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .minehead { font-weight: 700; margin-bottom: 6px; }
+  .myseats { list-style: none; margin: 0; padding: 0; }
+  .myseats li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #0000000f; }
+  .myseats li:first-child { border-top: 0; }
+  .myseats .where { color: var(--muted); font-size: .85rem; white-space: nowrap; min-width: 84px; font-variant-numeric: tabular-nums; }
+  .myseats .guest { flex: 1; text-align: left; background: none; border: 0; padding: 4px 6px; margin: -4px 0; border-radius: 6px; cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+  .myseats .guest:hover { background: #ffffff99; }
+  .myseats .guest::after { content: " ✎"; color: var(--muted); font-weight: 400; font-size: .85em; }
+  .myseats .guest:disabled::after { content: ""; }
+  .myseats .rm { border: 0; background: #ffffffaa; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; color: var(--danger); flex: none; }
+  .myseats .rm:hover { background: #fbeceb; }
+  .mine .tip { margin: 8px 0 0; font-size: .84rem; color: var(--muted); }
 
   .btn { border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; font-weight: 600; background: var(--brown); color: #fff; }
   .btn:hover { background: var(--brown-dk); }
@@ -96,6 +106,8 @@
   #map .tbl rect.t { fill: var(--brown-lt); stroke: var(--brown); stroke-width: 1.5; transition: fill .15s; }
   #map .tbl:hover rect.t, #map .tbl.sel rect.t { fill: #e8c9a8; }
   #map .tbl.full rect.t { fill: #c7a585; }
+  #map .tbl.far { opacity: .35; }
+  #map .tbl.far:hover { opacity: .7; }
   #map .tbl.flash rect.t { animation: flash 1.2s ease 2; }
   @keyframes flash { 50% { fill: #ffd76a; } }
   #map .tbl text.id { font-size: 12px; font-weight: 800; fill: var(--brown-dk); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
@@ -139,6 +151,8 @@
   .seat.mine span { color: var(--mine); }
   .seat .adm { margin-top: 6px; font-size: .78rem; color: var(--danger); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
   .sheet .namefield { margin-top: 10px; }
+  .sheet .namefield em { font-weight: 400; font-style: normal; }
+  .sheet p.far { margin: 8px 0 0; padding: 10px 12px; background: #fff4d6; border-radius: 10px; font-size: .88rem; color: #6b5300; }
 
   #toast { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 30px); opacity: 0; transition: .25s; background: var(--ink); color: #fff; padding: 11px 16px; border-radius: 12px; max-width: calc(100vw - 32px); z-index: 10; pointer-events: none; font-size: .93rem; }
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -166,7 +180,7 @@
         <span><i class="dot"></i>volné</span>
         <span><i class="dot taken"></i>obsazené</span>
         <span><i class="dot own"></i>tvoje</span>
-        <span>Klepni na stůl a vyber si židli.</span>
+        <span>Klepni na stůl a vyber si židli. Pro rodinu můžeš přidat další místa vedle.</span>
       </div>
       <div class="card mapcard"><svg id="map" xmlns="http://www.w3.org/2000/svg"></svg></div>
     </main>
@@ -217,6 +231,10 @@
     <label class="field namefield" id="sheet-namefield" hidden>Nejdřív napiš svoje jméno
       <input type="text" id="sheet-name" maxlength="40" placeholder="Jméno Příjmení" autocomplete="name">
     </label>
+    <p class="far" id="sheet-far" hidden></p>
+    <label class="field namefield" id="sheet-guestfield" hidden>Pro koho je přidané místo? <em>(nepovinné)</em>
+      <input type="text" id="sheet-guest" maxlength="40" placeholder="např. máma, Petr Novák">
+    </label>
     <div class="seats" id="sheet-seats"></div>
   </form>
 </dialog>
@@ -239,7 +257,7 @@
   }
 
   let layout = null;
-  let state = { version: 0, seats: {}, mine: null, locked: false };
+  let state = { version: 0, seats: {}, mine: [], locked: false, maxSeats: 8 };
   let floorIdx = Number(localStorage.getItem('ples-floor') || 0);
   let openTable = null;          // table id shown in the sheet
   let adminKey = sessionStorage.getItem('ples-admin') || '';
@@ -267,7 +285,7 @@
     const headers = { 'X-Token': token, ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) };
     const r = await fetch(API + path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || `Chyba serveru (${r.status})`);
+    if (!r.ok) throw Object.assign(new Error(data.error || `Chyba serveru (${r.status})`), { code: data.code });
     return data;
   }
 
@@ -350,18 +368,28 @@
     paintMap();
   }
 
+  // ---------- seat helpers ----------
+  const who = (sid) => { const s = state.seats[sid]; return s ? (s.g || s.n) : ''; };
+  const whoLong = (sid) => { const s = state.seats[sid]; return s ? (s.g ? `${s.g} (${s.n})` : s.n) : ''; };
+  const isMine = (sid) => state.mine.includes(sid);
+  const myTables = () => [...new Set(state.mine.map((s) => s.split('-')[0]))];
+  // A table is allowed if it is the same as, or near, every table you already sit at.
+  const allowed = (tid) => myTables().every((t) => t === tid || tableIndex[t].near.has(tid));
+
   function paintMap() {
     const svg = $('map');
     svg.querySelectorAll('.chair').forEach((c) => {
-      const sid = c.dataset.seat, who = state.seats[sid];
-      c.setAttribute('class', 'chair' + (sid === state.mine ? ' mine' : who ? ' taken' : ''));
-      c.querySelector('title').textContent = seatLabel(sid) + (who ? ` – ${who}` : ' – volné');
-      svg.querySelector(`[data-ini="${sid}"]`).textContent = who ? initials(who) : '';
+      const sid = c.dataset.seat, w = who(sid);
+      c.setAttribute('class', 'chair' + (isMine(sid) ? ' mine' : w ? ' taken' : ''));
+      c.querySelector('title').textContent = seatLabel(sid) + (w ? ` – ${whoLong(sid)}` : ' – volné');
+      svg.querySelector(`[data-ini="${sid}"]`).textContent = w ? initials(w) : '';
     });
+    const hasSeats = state.mine.length > 0;
     svg.querySelectorAll('.tbl').forEach((g) => {
-      const { table } = tableIndex[g.dataset.table];
+      const tid = g.dataset.table, { table } = tableIndex[tid];
       g.classList.toggle('full', seatIds(table).every((s) => state.seats[s]));
-      g.classList.toggle('sel', g.dataset.table === openTable);
+      g.classList.toggle('sel', tid === openTable);
+      g.classList.toggle('far', hasSeats && !allowed(tid));
     });
   }
 
@@ -385,25 +413,50 @@
     $('s-free').textContent = all.length - taken;
     $('s-taken').textContent = taken;
 
-    const mine = $('mine');
-    if (state.mine) {
-      const [tid] = state.mine.split('-');
-      mine.className = 'mine has';
-      mine.innerHTML = `<div class="row"><div>Tvoje místo<strong></strong></div><button class="btn ghost" id="leave">Uvolnit</button></div>`;
-      mine.querySelector('strong').textContent = `${tableIndex[tid].floor.name}, ${seatLabel(state.mine)}`;
-      $('leave').onclick = release;
-      if (state.locked) $('leave').hidden = true;
+    const box = $('mine');
+    box.innerHTML = '';
+    if (!state.mine.length) {
+      box.className = 'mine';
+      box.textContent = state.locked ? 'Výběr míst je uzavřený.' : 'Zatím nemáš místo. Klepni na stůl v plánku.';
     } else {
-      mine.className = 'mine';
-      mine.textContent = state.locked ? 'Výběr míst je uzavřený.' : 'Zatím nemáš místo. Klepni na stůl v plánku.';
+      box.className = 'mine has';
+      const head = document.createElement('div'); head.className = 'minehead';
+      const n = state.mine.length;
+      head.textContent = n === 1 ? 'Tvoje místo' : `Tvoje místa (${n})`;
+      box.appendChild(head);
+      const ul = document.createElement('ul'); ul.className = 'myseats';
+      for (const sid of state.mine) {
+        const li = document.createElement('li');
+        const where = document.createElement('span'); where.className = 'where';
+        where.textContent = `${tableIndex[sid.split('-')[0]].floor.name === 'Balkon' ? 'balkon · ' : ''}stůl ${sid.replace('-', '/')}`;
+        const nm = document.createElement('button'); nm.type = 'button'; nm.className = 'guest';
+        const s = state.seats[sid];
+        nm.textContent = s.g || `${s.n} (ty)`;
+        nm.title = 'Změnit, kdo tu sedí';
+        nm.onclick = () => editGuest(sid);
+        const x = document.createElement('button'); x.type = 'button'; x.className = 'rm'; x.textContent = '✕';
+        x.title = 'Uvolnit toto místo'; x.setAttribute('aria-label', `Uvolnit ${seatLabel(sid)}`);
+        x.onclick = () => release(sid);
+        if (state.locked) { x.hidden = true; nm.disabled = true; }
+        li.append(where, nm, x);
+        ul.appendChild(li);
+      }
+      box.appendChild(ul);
+      if (!state.locked) {
+        const p = document.createElement('p'); p.className = 'tip';
+        p.textContent = n < state.maxSeats
+          ? `Bere někdo z rodiny? Přidej ${(k => k === 1 ? 'ještě 1 místo' : `až ${k} ${k < 5 ? 'další místa' : 'dalších míst'}`)(state.maxSeats - n)} u stejného nebo sousedního stolu.`
+          : `Máš maximum ${state.maxSeats} míst.`;
+        box.appendChild(p);
+      }
     }
 
     const q = $('search').value.trim().toLocaleLowerCase('cs');
-    const rows = Object.entries(state.seats)
-      .map(([sid, name]) => ({ sid, name, t: sid.split('-')[0] }))
+    const rows = Object.keys(state.seats)
+      .map((sid) => ({ sid, t: sid.split('-')[0], label: whoLong(sid) }))
       .filter((r) => tableIndex[r.t])
-      .filter((r) => !q || r.name.toLocaleLowerCase('cs').includes(q) || r.t === q)
-      .sort((a, b) => a.name.localeCompare(b.name, 'cs'));
+      .filter((r) => !q || r.label.toLocaleLowerCase('cs').includes(q) || r.t === q)
+      .sort((a, b) => a.label.localeCompare(b.label, 'cs'));
     const ul = $('people'); ul.innerHTML = '';
     if (!rows.length) {
       const li = document.createElement('li'); li.className = 'empty';
@@ -412,10 +465,10 @@
     }
     for (const r of rows) {
       const li = document.createElement('li');
-      if (r.sid === state.mine) li.className = 'me';
-      const n = document.createElement('span'); n.textContent = r.name;
+      if (isMine(r.sid)) li.className = 'me';
+      const n = document.createElement('span'); n.textContent = r.label;
       const w = document.createElement('span'); w.className = 'where';
-      w.textContent = `${tableIndex[r.t].floor.name === 'Balkon' ? 'balkon · ' : ''}stůl ${r.t}/${r.sid.split('-')[1]}`;
+      w.textContent = `${tableIndex[r.t].floor.name === 'Balkon' ? 'balkon · ' : ''}stůl ${r.sid.replace('-', '/')}`;
       li.append(n, w);
       li.onclick = () => showTable(r.t);
       ul.appendChild(li);
@@ -433,6 +486,7 @@
   // ---------- sheet ----------
   function openSheet(tid) {
     openTable = tid;
+    $('sheet-guest').value = '';
     renderSheet();
     if (!$('sheet').open) $('sheet').showModal();
     paintMap();
@@ -441,24 +495,44 @@
   function renderSheet() {
     if (!openTable) return;
     const { table, floor } = tableIndex[openTable];
-    $('sheet-title').textContent = `Stůl ${table.id}`;
+    const hasSeats = state.mine.length > 0, ok = allowed(openTable);
     const free = seatIds(table).filter((s) => !state.seats[s]).length;
+    $('sheet-title').textContent = `Stůl ${table.id}`;
     $('sheet-note').textContent = `${floor.name} · ${free ? `${free} z ${table.seats} židlí volných` : 'stůl je plný'}`
       + (state.locked ? ' · výběr je uzavřený' : '');
     $('sheet-namefield').hidden = !!getName();
+    // adding a family seat: ask who it is for
+    const canAdd = !state.locked && hasSeats && ok && free > 0 && state.mine.length < state.maxSeats;
+    $('sheet-guestfield').hidden = !canAdd;
+    const far = $('sheet-far');
+    far.hidden = !(hasSeats && !ok && !state.locked);
+    far.textContent = 'Tenhle stůl není vedle tvých míst. Všechna tvoje místa musí být u jednoho stolu nebo u sousedních stolů. '
+      + 'Když si tu vybereš židli, přesuneš se sem a ostatní tvoje místa se uvolní.';
+
     const box = $('sheet-seats'); box.innerHTML = '';
     seatIds(table).forEach((sid, i) => {
-      const who = state.seats[sid], mine = sid === state.mine;
+      const w = who(sid), mine = isMine(sid);
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'seat ' + (mine ? 'mine' : who ? 'taken' : 'free');
+      b.className = 'seat ' + (mine ? 'mine' : w ? 'taken' : 'free');
       const s1 = document.createElement('small'); s1.textContent = `Židle ${i + 1}`;
-      const s2 = document.createElement('span'); s2.textContent = mine ? `${who} (ty)` : who || (state.locked ? 'volné' : 'Sednout si sem');
+      const s2 = document.createElement('span');
+      if (mine) s2.textContent = state.seats[sid].g || `${state.seats[sid].n} (ty)`;
+      else if (w) s2.textContent = whoLong(sid);
+      else if (state.locked) s2.textContent = 'volné';
+      else if (!hasSeats) s2.textContent = 'Sednout si sem';
+      else if (!ok) s2.textContent = 'Přesunout se sem';
+      else if (state.mine.length >= state.maxSeats) s2.textContent = 'volné';
+      else s2.textContent = '+ Přidat místo';
       b.append(s1, s2);
-      if (!who && !state.locked) b.onclick = () => claim(sid);
-      if (who && adminKey) {
+      if (!w && !state.locked) b.onclick = () => claim(sid);
+      if (mine && !state.locked) {
+        const a = document.createElement('button'); a.type = 'button'; a.className = 'adm'; a.textContent = 'uvolnit';
+        a.onclick = (e) => { e.stopPropagation(); release(sid); };
+        b.appendChild(a);
+      } else if (w && adminKey) {
         const a = document.createElement('button'); a.type = 'button'; a.className = 'adm'; a.textContent = 'uvolnit (správce)';
-        a.onclick = (e) => { e.stopPropagation(); adminRelease(sid, who); };
+        a.onclick = (e) => { e.stopPropagation(); adminRelease(sid, whoLong(sid)); };
         b.appendChild(a);
       }
       box.appendChild(b);
@@ -469,7 +543,7 @@
   $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) $('sheet').close(); });
 
   // ---------- actions ----------
-  async function claim(sid) {
+  async function claim(sid, forceMove = false) {
     let name = getName();
     if (!name) {
       name = $('sheet-name').value.replace(/\s+/g, ' ').trim();
@@ -479,35 +553,63 @@
       }
       $('name').value = name; localStorage.setItem('ples-name', name);
     }
-    if (state.mine && !confirm(`Přesadit tě z místa ${seatLabel(state.mine)} na ${seatLabel(sid)}?`)) return;
+    const tid = sid.split('-')[0];
+    let move = forceMove;
+    if (!move && state.mine.length && !allowed(tid)) {
+      const n = state.mine.length;
+      if (!confirm(`Stůl ${tid} není vedle tvých míst.\n\nPřesunout se sem? ${n === 1 ? 'Tvoje dosavadní místo se uvolní.' : `Tvoje dosavadní místa (${n}) se uvolní.`}`)) return;
+      move = true;
+    }
+    const adding = state.mine.length > 0 && !move;
+    const guest = adding ? $('sheet-guest').value.replace(/\s+/g, ' ').trim() : '';
     try {
-      apply(await api('/api/claim', { method: 'POST', body: { seat: sid, name } }));
-      toast(`Hotovo, sedíš na místě ${seatLabel(sid)}.`);
-      setTimeout(() => $('sheet').open && $('sheet').close(), 600);
-    } catch (e) { toast(e.message, true); }
+      apply(await api('/api/claim', { method: 'POST', body: { seat: sid, name, guest, move } }));
+      $('sheet-guest').value = '';
+      if (adding) {
+        toast(`Přidáno: ${seatLabel(sid)}${guest ? ` pro ${guest}` : ''}.`);
+      } else {
+        toast(`Hotovo, sedíš na místě ${seatLabel(sid)}.`);
+        setTimeout(() => $('sheet').open && $('sheet').close(), 600);
+      }
+    } catch (e) {
+      if (e.code === 'far' && !move && confirm(`${e.message}\n\nPřesunout se sem? Tvoje ostatní místa se uvolní.`)) return claim(sid, true);
+      if (e.code === 'far') return;
+      toast(e.message, true);
+    }
   }
 
-  async function release() {
-    if (!confirm('Opravdu uvolnit tvoje místo?')) return;
-    try { apply(await api('/api/release', { method: 'POST', body: {} })); toast('Místo uvolněno.'); }
+  async function release(sid) {
+    const s = state.seats[sid];
+    const label = s && s.g ? `${seatLabel(sid)} (${s.g})` : seatLabel(sid);
+    if (!confirm(`Uvolnit místo ${label}?`)) return;
+    try { apply(await api('/api/release', { method: 'POST', body: { seat: sid } })); toast('Místo uvolněno.'); }
     catch (e) { toast(e.message, true); }
   }
 
-  async function adminRelease(sid, who) {
-    if (!confirm(`Uvolnit místo ${seatLabel(sid)} (${who})?`)) return;
+  async function editGuest(sid) {
+    const s = state.seats[sid];
+    const v = prompt(`Kdo bude sedět na místě ${seatLabel(sid)}?\n(Nech prázdné, pokud tu sedíš ty.)`, s.g || '');
+    if (v === null) return;
+    try { apply(await api('/api/guest', { method: 'POST', body: { seat: sid, guest: v.replace(/\s+/g, ' ').trim() } })); }
+    catch (e) { toast(e.message, true); }
+  }
+
+  async function adminRelease(sid, label) {
+    if (!confirm(`Uvolnit místo ${seatLabel(sid)} (${label})?`)) return;
     try { await api('/api/admin/release', { method: 'POST', body: { seat: sid }, headers: { 'X-Admin': adminKey } }); toast('Uvolněno.'); }
     catch (e) { toast(e.message, true); }
   }
 
-  // name: remember it, and update the existing reservation if the name changes
+  // name: remember it, and update existing reservations if the name changes
   $('name').value = localStorage.getItem('ples-name') || '';
   let renameTimer;
   $('name').addEventListener('input', () => {
     localStorage.setItem('ples-name', getName());
     clearTimeout(renameTimer);
     renameTimer = setTimeout(async () => {
-      if (state.mine && getName().length >= 2 && state.seats[state.mine] !== getName()) {
-        try { apply(await api('/api/claim', { method: 'POST', body: { seat: state.mine, name: getName() } })); }
+      const cur = state.mine.length && state.seats[state.mine[0]].n;
+      if (cur && getName().length >= 2 && cur !== getName()) {
+        try { apply(await api('/api/rename', { method: 'POST', body: { name: getName() } })); }
         catch (e) { toast(e.message, true); }
       }
     }, 900);
@@ -533,8 +635,8 @@
 
   // ---------- live updates ----------
   function apply(s) {
-    const changed = s.version !== state.version || s.mine !== state.mine;
-    state = s;
+    const changed = s.version !== state.version || (s.mine || []).join() !== state.mine.join();
+    state = { ...s, mine: s.mine || [] };
     if (!changed) return;
     paintMap(); drawTabs(); renderSide(); renderSheet();
     const banner = $('banner');
@@ -574,7 +676,7 @@
       return;
     }
     layout.floors.forEach((floor, fi) => floor.tables.forEach((t) => {
-      if (t.pick) tableIndex[t.id] = { table: t, floor, floorIdx: fi };
+      if (t.pick) tableIndex[t.id] = { table: t, floor, floorIdx: fi, near: new Set(t.near || []) };
     }));
     if (!(floorIdx in layout.floors)) floorIdx = 0;
     drawTabs(); drawMap(); renderSide();

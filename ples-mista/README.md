@@ -23,15 +23,19 @@ Back that file up before the ball.
 | `PLES_ADMIN`  | admin password; without it, admin is disabled                     |
 | `PLES_DATA`   | where to store reservations (default `data.json`)               |
 | `PLES_LOCKED` | `1` = picking closed, map is read-only                           |
+| `PLES_MAX_SEATS` | most seats one person can hold for family/guests (default 8)  |
 
 Hosting note: free hosts with a temporary disk (Render free tier, etc.) wipe `data.json`
 on every redeploy. A small VPS, a school server or a Raspberry Pi is fine.
 
 ## Rules built in
 
-- One seat per person (per phone/browser). Picking another seat moves you.
-- A taken seat can't be stolen, and the same name can't sit twice from two phones.
-- You can free your own seat, or change your name, and it updates on the map.
+- Everyone picks their own seat first, then can add more seats for family
+  (up to `PLES_MAX_SEATS`), each with an optional guest name ("máma", "Petr Novák").
+- All of one person's seats must be at **one table or at neighbouring tables**.
+  Tables that are too far fade out on the map; tapping one offers to move the whole group there.
+- A taken seat can't be stolen, and the same name can't book from two phones.
+- You can free any of your seats, rename guests, or change your name, and the map updates live.
 
 ## Admin
 
@@ -41,5 +45,7 @@ free anyone's seat and download the list as CSV (opens in Excel).
 ## Changing the tables
 
 Everything about the map is in `layout.json`: table numbers, positions, how many
-chairs each table has (`"seats": 4`), and which tables can be picked (`"pick": true`).
+chairs each table has (`"seats": 4`), which tables can be picked (`"pick": true`),
+and which tables count as neighbours (`"near": ["91", "93"]`). Every pair of one
+person's tables must be neighbours, so a family can't spread along a whole row.
 Restart the server after editing it.
