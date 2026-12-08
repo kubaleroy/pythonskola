@@ -23,7 +23,7 @@ Back that file up before the ball.
 | `PLES_ADMIN`  | admin password; without it, admin is disabled                     |
 | `PLES_DATA`   | where to store reservations (default `data.json`)               |
 | `PLES_LOCKED` | `1` = picking closed, map is read-only                           |
-| `PLES_MAX_SEATS` | most seats one person can hold for family/guests (default 8)  |
+| `PLES_MAX_SEATS` | most seats one person can hold for family/guests (default 10) |
 
 Hosting note: free hosts with a temporary disk (Render free tier, etc.) wipe `data.json`
 on every redeploy. A small VPS, a school server or a Raspberry Pi is fine.

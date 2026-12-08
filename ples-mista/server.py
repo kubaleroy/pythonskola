@@ -12,7 +12,7 @@ Environment variables
     PLES_ADMIN  admin password; enables freeing anyone's seat and the CSV export
     PLES_DATA   where reservations are stored (default data.json next to this file)
     PLES_LOCKED set to 1 to close picking (the map stays visible, read-only)
-    PLES_MAX_SEATS  how many seats one person may hold for family/guests (default 8)
+    PLES_MAX_SEATS  how many seats one person may hold for family/guests (default 10)
 
 Live updates use long polling: a client asks GET /api/state?since=<version>
 and the request waits until something changes (max ~25 s), so every open page
@@ -37,7 +37,7 @@ LOCKED = os.environ.get("PLES_LOCKED", "") not in ("", "0", "false", "no")
 LONG_POLL_SECONDS = 25
 MAX_BODY = 4096
 MAX_NAME = 40
-MAX_SEATS = int(os.environ.get("PLES_MAX_SEATS", "8"))
+MAX_SEATS = int(os.environ.get("PLES_MAX_SEATS", "10"))
 
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
