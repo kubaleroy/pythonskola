@@ -184,10 +184,20 @@ input:focus, select:focus { border-color: var(--brown); box-shadow: 0 0 0 3px va
 .meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--wood), var(--brown)); transition: width .4s; }
 
 .people { list-style: none; margin: 10px 0 0; padding: 0; max-height: 46vh; overflow: auto; }
-.people li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--line); cursor: pointer; font-size: .93rem; }
-.people li:hover { background: var(--brown-xl); }
-.people li .where { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.people li.me { font-weight: 700; color: var(--mine); }
+.people > li { border-top: 1px solid var(--line); font-size: .93rem; }
+.people summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 4px;
+  cursor: pointer; list-style: none; }
+.people summary::-webkit-details-marker { display: none; }
+.people summary::after { content: '▸'; color: var(--muted); margin-left: 6px; transition: transform .15s; }
+.people details[open] summary::after { transform: rotate(90deg); }
+.people summary:hover { background: var(--brown-xl); }
+.people summary span:first-child { flex: 1; }
+.people .count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 400; }
+.people details.me summary { font-weight: 700; color: var(--mine); }
+.pseats { list-style: none; margin: 0 0 8px; padding: 0 0 0 12px; }
+.pseats li { display: flex; gap: 12px; padding: 5px 4px; cursor: pointer; font-size: .88rem; border-radius: 6px; }
+.pseats li:hover { background: var(--brown-xl); }
+.pseats .where { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 6.5em; }
 .people .empty { color: var(--muted); cursor: default; border: 0; }
 
 .admin { font-size: .9rem; }

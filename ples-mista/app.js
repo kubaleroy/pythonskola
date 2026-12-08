@@ -336,6 +336,7 @@
 
   // ---------- seat helpers ----------
   const who = (sid) => { const s = state.seats[sid]; return s ? (s.g || s.n) : ''; };
+  const openPeople = new Set();  // students whose seat list is expanded
   const whoLong = (sid) => { const s = state.seats[sid]; return s ? (s.g ? `${s.g} (${s.n})` : s.n) : ''; };
   const isMine = (sid) => state.mine.includes(sid);
   const myTables = () => [...new Set(state.mine.map((s) => s.split('-')[0]))];
@@ -447,25 +448,51 @@
       }
     }
 
+    // one row per student; click to see their seats
     const q = $('search').value.trim().toLocaleLowerCase('cs');
-    const rows = Object.keys(state.seats)
-      .map((sid) => ({ sid, t: sid.split('-')[0], label: whoLong(sid) }))
-      .filter((r) => tableIndex[r.t])
-      .filter((r) => !q || r.label.toLocaleLowerCase('cs').includes(q) || r.t === q)
-      .sort((a, b) => a.label.localeCompare(b.label, 'cs'));
+    const lc = (x) => x.toLocaleLowerCase('cs');
+    const groups = new Map();
+    for (const sid of Object.keys(state.seats)) {
+      if (!tableIndex[sid.split('-')[0]]) continue;
+      const n = state.seats[sid].n;
+      if (!groups.has(n)) groups.set(n, []);
+      groups.get(n).push(sid);
+    }
+    const byTable = (a, b) => a.localeCompare(b, 'cs', { numeric: true });
+    const people = [...groups]
+      .map(([name, sids]) => ({ name, sids: sids.sort(byTable) }))
+      .filter((g) => !q || lc(g.name).includes(q)
+        || g.sids.some((sid) => sid.split('-')[0] === q || lc(state.seats[sid].g || '').includes(q)))
+      .sort((a, b) => a.name.localeCompare(b.name, 'cs'));
     const ul = $('people'); ul.textContent = '';
-    if (!rows.length) {
+    if (!people.length) {
       const li = document.createElement('li'); li.className = 'empty';
       li.textContent = q ? 'Nikdo takový.' : 'Zatím nikdo.';
       ul.appendChild(li);
     }
-    for (const r of rows) {
+    for (const g of people) {
       const li = document.createElement('li');
-      if (isMine(r.sid)) li.className = 'me';
-      const n = document.createElement('span'); n.textContent = r.label;
-      const w = document.createElement('span'); w.className = 'where'; w.textContent = where(r.sid);
-      li.append(n, w);
-      li.onclick = () => showTable(r.t);
+      const d = document.createElement('details');
+      if (g.sids.some(isMine)) d.className = 'me';
+      d.open = openPeople.has(g.name) || (!!q && !lc(g.name).includes(q));
+      const sum = document.createElement('summary');
+      const nm = document.createElement('span'); nm.textContent = g.name;
+      const k = g.sids.length;
+      const cnt = document.createElement('span'); cnt.className = 'count';
+      cnt.textContent = `${k} ${k === 1 ? 'místo' : k < 5 ? 'místa' : 'míst'}`;
+      sum.append(nm, cnt);
+      sum.onclick = () => { if (d.open) openPeople.delete(g.name); else openPeople.add(g.name); };  // before it toggles
+      const seats = document.createElement('ul'); seats.className = 'pseats';
+      for (const sid of g.sids) {
+        const row = document.createElement('li');
+        const w = document.createElement('span'); w.className = 'where'; w.textContent = where(sid);
+        const who = document.createElement('span'); who.textContent = state.seats[sid].g || g.name;
+        row.append(w, who);
+        row.onclick = () => showTable(sid.split('-')[0]);
+        seats.appendChild(row);
+      }
+      d.append(sum, seats);
+      li.appendChild(d);
       ul.appendChild(li);
     }
   }
