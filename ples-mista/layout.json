@@ -1074,10 +1074,7 @@
      "rot": 0,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "86"
-     ]
+     "group": "L"
     },
     {
      "id": "86",
@@ -1088,11 +1085,7 @@
      "rot": 0,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "85",
-      "87"
-     ]
+     "group": "L"
     },
     {
      "id": "87",
@@ -1103,11 +1096,7 @@
      "rot": 0,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "86",
-      "88"
-     ]
+     "group": "L"
     },
     {
      "id": "88",
@@ -1118,11 +1107,7 @@
      "rot": 0,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "87",
-      "89"
-     ]
+     "group": "L"
     },
     {
      "id": "89",
@@ -1133,11 +1118,7 @@
      "rot": 0,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "88",
-      "90"
-     ]
+     "group": "L"
     },
     {
      "id": "90",
@@ -1148,11 +1129,7 @@
      "rot": 0,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "89",
-      "91"
-     ]
+     "group": "L"
     },
     {
      "id": "91",
@@ -1163,11 +1140,7 @@
      "rot": 0,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "90",
-      "92"
-     ]
+     "group": "L"
     },
     {
      "id": "92",
@@ -1178,10 +1151,7 @@
      "rot": 0,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "91"
-     ]
+     "group": "L"
     },
     {
      "id": "93",
@@ -1258,12 +1228,7 @@
      "rot": -60,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "100",
-      "101",
-      "102"
-     ]
+     "group": "L"
     },
     {
      "id": "100",
@@ -1274,13 +1239,7 @@
      "rot": -60,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "99",
-      "101",
-      "102",
-      "103"
-     ]
+     "group": "L"
     },
     {
      "id": "101",
@@ -1291,14 +1250,7 @@
      "rot": -60,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "99",
-      "100",
-      "102",
-      "103",
-      "104"
-     ]
+     "group": "L"
     },
     {
      "id": "102",
@@ -1309,14 +1261,7 @@
      "rot": -60,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "99",
-      "100",
-      "101",
-      "103",
-      "104"
-     ]
+     "group": "L"
     },
     {
      "id": "103",
@@ -1327,13 +1272,7 @@
      "rot": -60,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "100",
-      "101",
-      "102",
-      "104"
-     ]
+     "group": "L"
     },
     {
      "id": "104",
@@ -1344,12 +1283,7 @@
      "rot": -60,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "101",
-      "102",
-      "103"
-     ]
+     "group": "L"
     },
     {
      "id": "105",
@@ -1360,11 +1294,7 @@
      "rot": 20,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "106",
-      "108"
-     ]
+     "group": "L"
     },
     {
      "id": "106",
@@ -1375,10 +1305,7 @@
      "rot": 20,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "105"
-     ]
+     "group": "L"
     },
     {
      "id": "107",
@@ -1389,11 +1316,7 @@
      "rot": 21,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "108",
-      "110"
-     ]
+     "group": "L"
     },
     {
      "id": "108",
@@ -1404,11 +1327,7 @@
      "rot": 21,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "105",
-      "107"
-     ]
+     "group": "L"
     },
     {
      "id": "109",
@@ -1419,10 +1338,7 @@
      "rot": 22,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "110"
-     ]
+     "group": "L"
     },
     {
      "id": "110",
@@ -1433,11 +1349,7 @@
      "rot": 22,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "107",
-      "109"
-     ]
+     "group": "L"
     },
     {
      "id": "111",
@@ -1543,10 +1455,7 @@
      "rot": 89,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "115"
-     ]
+     "group": "L"
     },
     {
      "id": "115",
@@ -1557,11 +1466,7 @@
      "rot": 89,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "114",
-      "116"
-     ]
+     "group": "L"
     },
     {
      "id": "116",
@@ -1572,11 +1477,7 @@
      "rot": 88,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "115",
-      "117"
-     ]
+     "group": "L"
     },
     {
      "id": "117",
@@ -1587,11 +1488,7 @@
      "rot": 89,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "116",
-      "118"
-     ]
+     "group": "L"
     },
     {
      "id": "118",
@@ -1602,11 +1499,7 @@
      "rot": 89,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "117",
-      "119"
-     ]
+     "group": "L"
     },
     {
      "id": "119",
@@ -1617,11 +1510,7 @@
      "rot": 87,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "118",
-      "120"
-     ]
+     "group": "L"
     },
     {
      "id": "120",
@@ -1632,11 +1521,7 @@
      "rot": 84,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "119",
-      "121"
-     ]
+     "group": "L"
     },
     {
      "id": "121",
@@ -1647,10 +1532,7 @@
      "rot": 82,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "120"
-     ]
+     "group": "L"
     },
     {
      "id": "122",
@@ -2024,10 +1906,7 @@
      "rot": 80,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "156"
-     ]
+     "group": "L"
     },
     {
      "id": "156",
@@ -2038,11 +1917,7 @@
      "rot": 82,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "155",
-      "157"
-     ]
+     "group": "L"
     },
     {
      "id": "157",
@@ -2053,11 +1928,7 @@
      "rot": 83,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "156",
-      "158"
-     ]
+     "group": "L"
     },
     {
      "id": "158",
@@ -2068,11 +1939,7 @@
      "rot": 82,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "157",
-      "159"
-     ]
+     "group": "L"
     },
     {
      "id": "159",
@@ -2083,11 +1950,7 @@
      "rot": 82,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "158",
-      "160"
-     ]
+     "group": "L"
     },
     {
      "id": "160",
@@ -2098,11 +1961,7 @@
      "rot": 83,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "159",
-      "161"
-     ]
+     "group": "L"
     },
     {
      "id": "161",
@@ -2113,11 +1972,7 @@
      "rot": 82,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "160",
-      "162"
-     ]
+     "group": "L"
     },
     {
      "id": "162",
@@ -2128,10 +1983,7 @@
      "rot": 80,
      "seats": 4,
      "pick": true,
-     "group": "L",
-     "near": [
-      "161"
-     ]
+     "group": "L"
     },
     {
      "id": "163",

@@ -97,18 +97,13 @@ SECURITY_HEADERS = {
 def load_layout():
     with open(os.path.join(HERE, "layout.json"), encoding="utf-8") as f:
         layout = json.load(f)
-    seats, near = {}, {}
+    seats = {}
     for floor in layout["floors"]:
         for t in floor["tables"]:
             if t.get("pick"):
-                near[t["id"]] = set(t.get("near", []))
                 for n in range(1, t["seats"] + 1):
                     seats[f"{t['id']}-{n}"] = (floor["name"], t["id"], n)
-    # "near" must work both ways, even if layout.json lists it on one side only
-    for tid, others in list(near.items()):
-        for o in others:
-            near.setdefault(o, set()).add(tid)
-    return layout, seats, near
+    return layout, seats
 
 
 def clean(text):
@@ -215,15 +210,13 @@ class Store:
     """Reservations kept in memory and written to a JSON file on every change.
 
     One person (one browser token) may hold seats for family and guests: as many
-    as they have seated tickets in the ticket list, or MAX_SEATS without a list.
-    All of them must be at one table or at tables that are "near" each other in
-    layout.json (every pair of their tables must be near).
+    as they have seated tickets in the ticket list, or MAX_SEATS without a list,
+    at any of the bookable tables (split families may want separate tables).
     """
 
-    def __init__(self, path, valid_seats, near):
+    def __init__(self, path, valid_seats):
         self.path = path
         self.valid = valid_seats
-        self.near = near
         self.cond = threading.Condition()
         self.version = 1
         self.seats = {}  # seat id -> {"name", "guest", "token", "ts"}
@@ -250,9 +243,6 @@ class Store:
 
     def _mine(self, token):
         return [k for k, v in self.seats.items() if v["token"] == token]
-
-    def _table(self, seat):
-        return self.valid[seat][1]
 
     def _check_name(self, name, token):
         if len(name) < 2:
@@ -321,10 +311,6 @@ class Store:
                     raise Refused(409, f"Všechny tvoje lístky ({allowed}) už mají místo.", "tickets")
                 if len(mine) >= allowed:
                     raise Refused(409, f"Jeden člověk může mít nejvýš {MAX_SEATS} míst.", "max")
-                table = self._table(seat)
-                for t in {self._table(s) for s in mine}:
-                    if t != table and table not in self.near.get(t, ()):
-                        raise Refused(409, f"Stůl {table} není vedle stolu {t}.", "far")
             if not guest and any(not self.seats[s]["guest"] for s in mine_after):
                 guest = "host"
             for s in mine:
@@ -384,8 +370,8 @@ class Store:
             return out.getvalue()
 
 
-LAYOUT, VALID_SEATS, NEAR = load_layout()
-STORE = Store(DATA_FILE, VALID_SEATS, NEAR)
+LAYOUT, VALID_SEATS = load_layout()
+STORE = Store(DATA_FILE, VALID_SEATS)
 WRITES = RateLimit(WRITE_LIMIT, 300)
 AUTH_FAILS = RateLimit(AUTH_FAILS_PER_IP, 900)
 DEVICES = DeviceLimit(DEVICE_LIMIT)

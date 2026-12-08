@@ -45,7 +45,7 @@
   let floorIdx = Number(localStorage.getItem('ples-floor') || 0);
   let openTable = null;          // table id shown in the sheet
   let adminKey = sessionStorage.getItem('ples-admin') || '';
-  const tableIndex = {};         // id -> {table, floor, floorIdx, near}
+  const tableIndex = {};         // id -> {table, floor, floorIdx}
 
   // ---------- helpers ----------
   const el = (tag, attrs = {}, parent) => {
@@ -339,9 +339,6 @@
   const openPeople = new Set();  // students whose seat list is expanded
   const whoLong = (sid) => { const s = state.seats[sid]; return s ? (s.g ? `${s.g} (${s.n})` : s.n) : ''; };
   const isMine = (sid) => state.mine.includes(sid);
-  const myTables = () => [...new Set(state.mine.map((s) => s.split('-')[0]))];
-  // A table is allowed if it is the same as, or near, every table you already sit at.
-  const allowed = (tid) => myTables().every((t) => t === tid || tableIndex[t].near.has(tid));
   const freeAt = (t) => seatIds(t).filter((s) => !state.seats[s]).length;
 
   function paintMap() {
@@ -349,14 +346,13 @@
       const sid = c.dataset.seat, w = who(sid);
       c.setAttribute('class', 'chair' + (isMine(sid) ? ' mine' : w ? ' taken' : ''));
       c.querySelector('title').textContent = seatLabel(sid) + (w ? ` – ${whoLong(sid)}` : ' – volné');
-      svg.querySelector(`[data-ini="${sid}"]`).textContent = w ? initials(w) : '';
+      svg.querySelector(`[data-ini="${sid}"]`).textContent = w ? initials(state.seats[sid].n) : '';  // who booked it
     });
     const hasSeats = state.mine.length > 0;
     svg.querySelectorAll('.tbl').forEach((g) => {
       const tid = g.dataset.table, { table } = tableIndex[tid];
       g.classList.toggle('full', freeAt(table) === 0);
       g.classList.toggle('sel', tid === openTable);
-      g.classList.toggle('far', hasSeats && !allowed(tid));
       g.classList.toggle('minet', seatIds(table).some(isMine));
     });
   }
@@ -390,7 +386,7 @@
       const free = freeAt(t);
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'chip' + (seatIds(t).some(isMine) ? ' mine' : free ? '' : ' full') + (hasSeats && !allowed(t.id) ? ' far' : '');
+      b.className = 'chip' + (seatIds(t).some(isMine) ? ' mine' : free ? '' : ' full');
       const n = document.createElement('b'); n.textContent = t.id;
       const s = document.createElement('span'); s.textContent = free ? `${free} ${freeWord(free)}` : 'plno';
       b.append(n, s);
@@ -442,7 +438,7 @@
         const p = document.createElement('p'); p.className = 'tip';
         const max = allowance();
         p.textContent = n < max
-          ? `Můžeš přidat ještě ${max - n} u stejného nebo vedlejšího stolu.`
+          ? `Můžeš přidat ještě ${max - n}.`
           : n > max && ticketMode() ? `Máš víc míst než lístků (${max}), uvolni ${n - max}.` : '';
         if (p.textContent) box.appendChild(p);
       }
@@ -516,7 +512,7 @@
   }
 
   function seatButton(sid, n) {
-    const w = who(sid), mine = isMine(sid), hasSeats = state.mine.length > 0, ok = allowed(openTable);
+    const w = who(sid), mine = isMine(sid), hasSeats = state.mine.length > 0;
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'seat ' + (mine ? 'mine' : w ? 'taken' : 'free');
@@ -526,7 +522,6 @@
     else if (w) s2.textContent = whoLong(sid);
     else if (state.locked) s2.textContent = 'volné';
     else if (!hasSeats) s2.textContent = 'Vybrat';
-    else if (!ok) s2.textContent = 'Přesunout sem';
     else if (state.mine.length >= allowance()) s2.textContent = 'volné';
     else s2.textContent = '+ Přidat';
     b.append(s1, s2);
@@ -546,17 +541,14 @@
   function renderSheet() {
     if (!openTable) return;
     const { table, floor } = tableIndex[openTable];
-    const hasSeats = state.mine.length > 0, ok = allowed(openTable);
+    const hasSeats = state.mine.length > 0;
     const free = freeAt(table);
     $('sheet-title').textContent = `Stůl ${table.id}`;
     $('sheet-note').textContent = `${floor.name} · ${free ? `${free} z ${table.seats} židlí ${freeWord(free)}` : 'stůl je plný'}`
       + (state.locked ? ' · výběr je uzavřený' : '');
     $('sheet-namefield').hidden = !!getName();
-    const canAdd = !state.locked && hasSeats && ok && free > 0 && state.mine.length < allowance();
+    const canAdd = !state.locked && hasSeats && free > 0 && state.mine.length < allowance();
     $('sheet-guestfield').hidden = !canAdd;
-    const far = $('sheet-far');
-    far.hidden = !(hasSeats && !ok && !state.locked);
-    far.textContent = 'Není vedle tvého stolu. Když si tu vybereš, přesuneš se sem.';
 
     // chairs drawn on both sides of the table, like in the hall
     const ids = seatIds(table), per = Math.ceil(ids.length / 2);
@@ -570,7 +562,7 @@
   $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) $('sheet').close(); });
 
   // ---------- actions ----------
-  async function claim(sid, forceMove = false) {
+  async function claim(sid) {
     let name = getName();
     if (!name) {
       name = ticketMode() ? $('sheet-name-pick').value : $('sheet-name').value.replace(/\s+/g, ' ').trim();
@@ -582,19 +574,12 @@
       localStorage.setItem('ples-name', name);
       renderNames();
     }
-    const tid = sid.split('-')[0];
-    let move = forceMove;
-    if (!move && state.mine.length && !allowed(tid)) {
-      const n = state.mine.length;
-      if (!confirm(`Přesunout se ke stolu ${tid}? ${n === 1 ? 'Současné místo' : 'Současná místa'} se uvolní.`)) return;
-      move = true;
-    }
-    const adding = state.mine.length > 0 && !move;
+    const adding = state.mine.length > 0;
     const problem = ticketProblem(adding);
     if (problem) return showTickets(problem);
     const guest = adding ? $('sheet-guest').value.replace(/\s+/g, ' ').trim() : '';
     try {
-      apply(await api('/api/claim', { method: 'POST', body: { seat: sid, name, guest, move } }));
+      apply(await api('/api/claim', { method: 'POST', body: { seat: sid, name, guest } }));
       $('sheet-guest').value = '';
       if (adding) {
         toast(`Přidáno: ${seatLabel(sid)}${guest ? ` pro ${guest}` : ''}.`);
@@ -603,8 +588,6 @@
         setTimeout(() => $('sheet').open && $('sheet').close(), 600);
       }
     } catch (e) {
-      if (e.code === 'far' && !move && confirm(`${e.message}\n\nPřesunout se sem? Ostatní místa se uvolní.`)) return claim(sid, true);
-      if (e.code === 'far') return;
       if (e.code === 'tickets') return showTickets(e.message);
       toast(e.message, true);
     }
@@ -732,7 +715,7 @@
     }
     if (layout.venue) $('venue').textContent = layout.venue;
     layout.floors.forEach((floor, fi) => floor.tables.forEach((t) => {
-      if (t.pick) tableIndex[t.id] = { table: t, floor, floorIdx: fi, near: new Set(t.near || []) };
+      if (t.pick) tableIndex[t.id] = { table: t, floor, floorIdx: fi };
     }));
     if (!(floorIdx in layout.floors)) floorIdx = 0;
     drawTabs(); drawMap(); renderChips(); renderSide();

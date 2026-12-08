@@ -135,8 +135,6 @@ input:focus, select:focus { border-color: var(--brown); box-shadow: 0 0 0 3px va
 #map .tbl:focus-visible .hit { stroke: var(--brown); stroke-width: 1; stroke-dasharray: 3 2; }
 #map .tbl.full .t { fill: #b98a62; }
 #map .tbl.minet .t { stroke: var(--mine); stroke-width: 1.6; }
-#map .tbl.far { opacity: .38; }
-#map .tbl.far:hover { opacity: .75; }
 #map .tbl.flash .t { animation: flash 1.1s ease 2; }
 @keyframes flash { 50% { fill: #ffd76a; } }
 #map .tbl .id { font-size: 6.5px; font-weight: 800; fill: #3b2317; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
@@ -158,7 +156,6 @@ input:focus, select:focus { border-color: var(--brown); box-shadow: 0 0 0 3px va
 .chip.full b { color: var(--muted); }
 .chip.mine { background: var(--mine-lt); border-color: var(--mine); }
 .chip.mine b { color: var(--mine); }
-.chip.far { opacity: .45; }
 
 /* ---------- side panel ---------- */
 .mine { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--brown-xl); font-size: .95rem; }
@@ -216,7 +213,7 @@ dialog::backdrop { background: #2a1d1577; }
 .sheet p.note { margin: 2px 0 0; color: var(--muted); font-size: .9rem; }
 .sheet .namefield { margin-top: 10px; }
 .sheet .namefield em { font-weight: 400; font-style: normal; }
-.sheet p.far { margin: 10px 0 0; padding: 10px 12px; background: #fff4d6; border-radius: 10px; font-size: .88rem; color: #6b5300; }
+.sheetclose { margin-top: 14px; }
 
 .tablepick { display: grid; grid-template-columns: 1fr 46px 1fr; gap: 10px; margin-top: 14px; align-items: stretch; }
 .side-seats { display: flex; flex-direction: column; gap: 10px; }

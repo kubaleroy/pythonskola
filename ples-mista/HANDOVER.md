@@ -25,7 +25,7 @@ or the admin password. `data.json` is already in `.gitignore`.
 | `server.py` | The whole backend. Python standard library only. Serves the page and the API, and stores reservations. |
 | `tickets.py` | Reads the ticket workbook (who has how many seated tickets). |
 | `index.html`, `app.js`, `style.css` | The page classmates see (Czech UI, works on phones). No inline code, so a strict CSP applies. |
-| `layout.json` | The map: every table's number, position, number of chairs, neighbours. Made by `make_layout.py`. |
+| `layout.json` | The map: every table's number, position, number of chairs. Made by `make_layout.py`. |
 | `make_layout.py` | Builds `layout.json` from positions measured on the venue's plans. |
 | `test_server.py` | Tests: `python3 -m unittest test_server.py` |
 | `tickets.json` | Created at runtime next to `data.json`: the last ticket list read. Holds names, never commit it. |
@@ -115,7 +115,7 @@ works. Don't set the timeout below 30 s. With Caddy, `reverse_proxy 127.0.0.1:80
 ## 3. Before you send the link: checklist
 
 - [ ] **Check the map against the paper plan** (see section 7, open questions). Table numbers,
-      chairs per table and which tables are neighbours were read from photos.
+      and chairs per table were read from photos.
 - [ ] Set `PLES_ADMIN` to a real password.
 - [ ] Open the link on **two phones**, book a seat on one and check it appears on the other
       within a second, then free it again.
@@ -145,9 +145,8 @@ The admin password is remembered only until that browser tab is closed.
 - Everyone first picks **their own** seat, then can add seats for family or guests, up to
   `PLES_MAX_SEATS` (10). Each extra seat can have a name ("máma", "Petr Novák"). If left empty,
   it shows as "host" (guest).
-- All of one person's seats must be at **one table or at neighbouring tables**. Every pair
-  of their tables must be neighbours, so a group can't stretch along a whole row. Tables they
-  can't use fade out on the map, and tapping one offers to move the whole group there.
+- One person's seats can be at **any** of the class's tables, so split families can sit apart.
+  On the map, every taken chair shows the initials of the student who booked it.
 - A taken seat can't be taken by someone else.
 - The same name can't book from two different phones. The check ignores capital letters.
 - People can free any of their own seats, rename their guests, or change their own name,
@@ -197,15 +196,15 @@ it in, check again" button.
 The map is the **Společenský sál, Kongresové centrum Praha**, drawn from the venue's printed
 plans (turned so the bar is at the top). `make_layout.py` holds the measured positions and
 writes `layout.json`; to change which tables the class may book, edit `L` in it and run
-`python3 make_layout.py`. Neighbours (`near`) are tables whose centres are close (65 units
-downstairs, 76 on the balcony). The two balcony rows 113–124 and 151–167 are on different
-floors (`BALCONY_LEVELS`), so they are never neighbours, and a dashed "jiné patro" line
-(decor type `split`) is drawn between them. Small fixes can also be made in `layout.json` by hand:
+`python3 make_layout.py`. The two balcony rows 113–124 and 151–167 look side by side on
+the plan but are on different floors, so a dashed "jiné patro" line (decor type `split`) is
+drawn between them. One person's seats may be at any bookable tables (split families
+asked for that). Small fixes can also be made in `layout.json` by hand:
 
 Each table is one line, for example:
 
 ```json
-{"id": "87", "x": 330, "y": 452, "w": 34, "h": 52, "rot": 0, "seats": 4, "pick": true, "group": "L", "near": ["86", "88"]}
+{"id": "87", "x": 330, "y": 452, "w": 34, "h": 52, "rot": 0, "seats": 4, "pick": true, "group": "L"}
 ```
 
 | Field | Meaning |
@@ -214,13 +213,11 @@ Each table is one line, for example:
 | `x`, `y`, `w`, `h`, `rot` | Position, size and rotation in the drawing |
 | `seats` | Chairs at this table (drawn half on each long side) |
 | `pick` | `true` = bookable; `false` = grey context table (other classes) |
-| `near` | Tables that count as neighbours for families |
 
 **Restart the server after editing.** Reservations on chairs that no longer exist are
 dropped at start-up, so if you lower `seats` while people have booked, check the CSV first.
 
-To exclude a table, set `"pick": false`, or delete its line and remove its number from other
-tables' `near` lists.
+To exclude a table, set `"pick": false`, or delete its line.
 
 ---
 
@@ -233,11 +230,7 @@ tables' `near` lists.
    "76" would be 3 more tables. If those are ours after all, add them to `L` in `make_layout.py`.
 3. **Tables 102–104** have a blue mark drawn over them and the stairs on the plan. They're included.
    If that means "removed", take them out of `L`.
-4. **Tables across the gap between blocks** (91↔90, 89↔88, 87↔86) count as neighbours.
-   If that gap is a real aisle, lower the distance in `make_layout.py`.
-5. **The class has 110 seated tickets** and 144 L seats. Families of up to 12 fit at the long
-   tables of three (99–101, 102–104) or 4 neighbouring balcony tables; in the middle block
-   (85–92) at most 8.
+4. **The class has 110 seated tickets** and 144 L seats.
 
 ---
 
@@ -273,4 +266,4 @@ All responses are JSON. Every client sends `X-Token: <random id>` to identify it
 Seat IDs are `<table>-<chair>`, e.g. `87-2`. State looks like
 `{"version": 12, "locked": false, "maxSeats": 10, "seats": {"87-2": {"n": "Owner", "g": "máma"}}, "mine": ["87-2"]}`.
 With a ticket list, state also has `"tickets": [{"n": name, "s": seated tickets}]` and `"ticketsForm"`.
-Refusals come back as `{"error": "...", "code": "far" | "max" | "tickets" | "limit" | "access" | null}` with status 4xx.
+Refusals come back as `{"error": "...", "code": "max" | "tickets" | "limit" | "access" | null}` with status 4xx.

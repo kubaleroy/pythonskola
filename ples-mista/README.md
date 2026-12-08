@@ -35,8 +35,7 @@ on every redeploy. A small VPS, a school server or a Raspberry Pi is fine.
 
 - Everyone picks their own seat first, then can add more seats for family
   (up to `PLES_MAX_SEATS`), each with an optional guest name ("máma", "Petr Novák").
-- All of one person's seats must be at **one table or at neighbouring tables**.
-  Tables that are too far fade out on the map; tapping one offers to move the whole group there.
+- Seats can be at any of the class's tables (split families can sit apart).
 - A taken seat can't be stolen, and the same name can't book from two phones.
 - You can free any of your seats, rename guests, or change your name, and the map updates live.
 
@@ -48,7 +47,5 @@ free anyone's seat and download the list as CSV (opens in Excel).
 ## Changing the tables
 
 Everything about the map is in `layout.json`: table numbers, positions, how many
-chairs each table has (`"seats": 4`), which tables can be picked (`"pick": true`),
-and which tables count as neighbours (`"near": ["91", "93"]`). Every pair of one
-person's tables must be neighbours, so a family can't spread along a whole row.
+chairs each table has (`"seats": 4`) and which tables can be picked (`"pick": true`).
 Restart the server after editing it.
