@@ -81,21 +81,33 @@
         <input type="search" id="search" placeholder="Hledat jméno nebo číslo stolu" aria-label="Hledat">
         <ul class="people" id="people"></ul>
       </section>
-
-      <section class="card admin" id="adminbox" hidden>
-        <h2>Správce</h2>
-        <form id="admin-login" class="row">
-          <input type="password" id="admin-pw" placeholder="Heslo správce" aria-label="Heslo správce" autocomplete="current-password">
-          <button class="btn" type="submit">Přihlásit</button>
-        </form>
-        <div id="admin-on" hidden>
-          
-          <button type="button" class="btn ghost" id="export">Stáhnout CSV</button>
-        </div>
-      </section>
     </aside>
   </div>
+  <footer class="foot"><button type="button" class="linkish" id="admin-open">správce</button></footer>
 </div>
+
+<dialog id="admin" aria-labelledby="admin-title">
+  <div class="sheet adminwin">
+    <header>
+      <h3 id="admin-title">Správce</h3>
+      <button type="button" class="x" id="admin-close" aria-label="Zavřít">✕</button>
+    </header>
+    <form id="admin-login" class="row">
+      <input type="password" id="admin-pw" placeholder="Heslo" aria-label="Heslo správce" autocomplete="current-password">
+      <button class="btn" type="submit">Přihlásit</button>
+    </form>
+    <div id="admin-on" hidden>
+      <p class="note" id="admin-status"></p>
+      <div class="row">
+        <button type="button" class="btn" id="export">Stáhnout CSV</button>
+        <button type="button" class="btn ghost" id="admin-logout">Odhlásit</button>
+      </div>
+      <input type="search" id="admin-search" placeholder="Hledat" aria-label="Hledat v rezervacích">
+      <ul class="adminlist" id="admin-list"></ul>
+      <p class="note" id="admin-missing"></p>
+    </div>
+  </div>
+</dialog>
 
 <dialog id="sheet" aria-labelledby="sheet-title">
   <form method="dialog" class="sheet">

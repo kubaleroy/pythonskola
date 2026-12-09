@@ -126,11 +126,14 @@ works. Don't set the timeout below 30 s. With Caddy, `reverse_proxy 127.0.0.1:80
 
 ## 4. Running the event (admin)
 
-Open **`http://<server>/?admin`**. An extra "Správce" box appears in the side panel.
-Enter the `PLES_ADMIN` password.
+Click the small **"správce"** link at the very bottom of the page (or open `/?admin`) and
+enter the `PLES_ADMIN` password. The admin window shows:
 
-- **Free anyone's seat:** tap the table. Taken chairs get an "uvolnit (správce)" link.
-- **Download the list:** "Stáhnout seznam (CSV pro Excel)". Columns: floor, table, chair,
+- **Every booking**, grouped by student, with seats used / tickets and a search box.
+  Students on the ticket list who have no seat yet are listed under it.
+- **Free seats:** "uvolnit" frees one seat, "uvolnit vše" all of a student's seats. Tapping a
+  seat opens its table, where taken chairs also have an "uvolnit (správce)" link.
+- **Download the list:** "Stáhnout CSV". Columns: floor, table, chair,
   who sits there, who booked it, time. The password is sent in a header, never in the address.
   Names starting with `=`, `+`, `-` or `@` get a `'` in front so Excel doesn't run them as formulas.
 - **Close picking:** restart with `PLES_LOCKED=1`. Everyone sees the final map, nobody can change it.

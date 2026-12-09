@@ -41,8 +41,9 @@ on every redeploy. A small VPS, a school server or a Raspberry Pi is fine.
 
 ## Admin
 
-Open `http://your-server/?admin` and enter `PLES_ADMIN`. You can then
-free anyone's seat and download the list as CSV (opens in Excel).
+Click the small "správce" link at the bottom of the page (or open `/?admin`) and enter
+`PLES_ADMIN`. The admin window lists every booking, frees seats, and downloads the list as
+CSV (opens in Excel).
 
 ## Changing the tables
 

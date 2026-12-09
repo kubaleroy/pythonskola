@@ -611,7 +611,7 @@
 
   async function adminRelease(sid, label) {
     if (!confirm(`Uvolnit místo ${seatLabel(sid)} (${label})?`)) return;
-    try { await api('/api/admin/release', { method: 'POST', body: { seat: sid }, headers: { 'X-Admin': adminKey } }); toast('Uvolněno.'); }
+    try { await api('/api/admin/release', { method: 'POST', body: { seat: sid }, headers: adminHeaders() }); toast('Uvolněno.'); }
     catch (e) { toast(e.message, true); }
   }
 
@@ -640,39 +640,124 @@
   });
   $('search').addEventListener('input', renderSide);
 
-  // ---------- admin (open the page with ?admin) ----------
-  if (params.has('admin')) {
-    $('adminbox').hidden = false;
-    const showOn = () => { $('admin-login').hidden = true; $('admin-on').hidden = false; };
-    // The password goes in a header, never in the address, so it stays out of history and logs.
-    $('export').onclick = async () => {
-      try {
-        const r = await fetch(`${API}/api/admin/export`, { method: 'POST', headers: { ...baseHeaders(), 'X-Admin': adminKey } });
-        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Chyba serveru (${r.status})`);
-        const url = URL.createObjectURL(await r.blob());
-        const a = document.createElement('a');
-        a.href = url; a.download = 'ples-mista.csv';
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-      } catch (e) { toast(e.message, true); }
-    };
-    if (adminKey) showOn();
-    $('admin-login').onsubmit = async (e) => {
-      e.preventDefault();
-      const pw = $('admin-pw').value;
-      try {
-        await api('/api/admin/check', { method: 'POST', body: {}, headers: { 'X-Admin': pw } });
-        adminKey = pw; sessionStorage.setItem('ples-admin', pw); showOn(); renderSheet();
-      } catch (err) { toast(err.message, true); }
-    };
+  // ---------- admin window (small "správce" link at the bottom, or the page with ?admin) ----------
+  // The password goes in a header, never in the address, so it stays out of history and logs.
+  const adminHeaders = () => ({ 'X-Admin': adminKey });
+  let adminInfo = null;
+  async function adminCheck(pw) {
+    const r = await api('/api/admin/check', { method: 'POST', body: {}, headers: { 'X-Admin': pw } });
+    adminInfo = r.tickets || null;
   }
+  function adminShow() {
+    const on = !!adminKey;
+    $('admin-login').hidden = on; $('admin-on').hidden = !on;
+    if (on) renderAdmin(); else $('admin-pw').focus();
+  }
+  async function openAdmin() {
+    if (!$('admin').open) $('admin').showModal();
+    if (adminKey) {
+      try { await adminCheck(adminKey); } catch { adminKey = ''; sessionStorage.removeItem('ples-admin'); }
+    }
+    adminShow();
+  }
+  function renderAdmin() {
+    if (!adminKey || !$('admin').open) return;
+    const taken = Object.keys(state.seats).length;
+    const total = Object.keys(tableIndex).reduce((n, id) => n + tableIndex[id].table.seats, 0);
+    let status = `Obsazeno ${taken} z ${total} míst.`;
+    if (adminInfo && adminInfo.source) {
+      const mins = adminInfo.loaded ? Math.round((Date.now() / 1000 - adminInfo.loaded) / 60) : null;
+      status += ` Lístky: ${adminInfo.names} lidí` + (mins === null ? '' : `, načteno před ${mins} min`) + '.';
+      if (adminInfo.error) status += ` Poslední načtení selhalo: ${adminInfo.error}`;
+    }
+    $('admin-status').textContent = status;
+
+    const q = $('admin-search').value.trim().toLocaleLowerCase('cs');
+    const groups = new Map();
+    for (const sid of Object.keys(state.seats)) {
+      const n = state.seats[sid].n;
+      if (!groups.has(n)) groups.set(n, []);
+      groups.get(n).push(sid);
+    }
+    const ul = $('admin-list'); ul.textContent = '';
+    const names = [...groups.keys()].sort((a, b) => a.localeCompare(b, 'cs'))
+      .filter((n) => !q || n.toLocaleLowerCase('cs').includes(q)
+        || groups.get(n).some((sid) => sid.split('-')[0] === q || (state.seats[sid].g || '').toLocaleLowerCase('cs').includes(q)));
+    if (!names.length) {
+      const li = document.createElement('li'); li.className = 'empty'; li.textContent = q ? 'Nikdo takový.' : 'Zatím nikdo.';
+      ul.appendChild(li);
+    }
+    for (const name of names) {
+      const sids = groups.get(name).sort((a, b) => a.localeCompare(b, 'cs', { numeric: true }));
+      const li = document.createElement('li');
+      const head = document.createElement('div'); head.className = 'ahead';
+      const nm = document.createElement('b'); nm.textContent = name;
+      const lim = ticketMode() ? ticketsOf(name) : null;
+      const cnt = document.createElement('span'); cnt.className = 'count';
+      cnt.textContent = lim === null ? `${sids.length}` : `${sids.length} / ${lim}`;
+      if (lim !== null && sids.length > lim) cnt.classList.add('over');
+      const all = document.createElement('button'); all.type = 'button'; all.className = 'adm'; all.textContent = 'uvolnit vše';
+      all.onclick = () => adminReleaseMany(sids, name);
+      head.append(nm, cnt, all);
+      const seats = document.createElement('ul'); seats.className = 'aseats';
+      for (const sid of sids) {
+        const row = document.createElement('li');
+        const w = document.createElement('button'); w.type = 'button'; w.className = 'where'; w.textContent = where(sid);
+        w.onclick = () => { $('admin').close(); showTable(sid.split('-')[0]); };
+        const who = document.createElement('span'); who.textContent = state.seats[sid].g || name;
+        const x = document.createElement('button'); x.type = 'button'; x.className = 'adm'; x.textContent = 'uvolnit';
+        x.onclick = () => adminRelease(sid, whoLong(sid));
+        row.append(w, who, x);
+        seats.appendChild(row);
+      }
+      li.append(head, seats);
+      ul.appendChild(li);
+    }
+    const missing = ticketMode() ? state.tickets.filter((p) => p.s > 0 && !groups.has(p.n)).map((p) => p.n) : [];
+    $('admin-missing').textContent = missing.length
+      ? `Ještě bez místa (${missing.length}): ${missing.sort((a, b) => a.localeCompare(b, 'cs')).join(', ')}` : '';
+  }
+  async function adminReleaseMany(sids, name) {
+    if (!confirm(`Uvolnit všechna místa (${sids.length}) – ${name}?`)) return;
+    try {
+      for (const sid of sids) await api('/api/admin/release', { method: 'POST', body: { seat: sid }, headers: adminHeaders() });
+      toast('Uvolněno.');
+    } catch (e) { toast(e.message, true); }
+  }
+  $('admin-open').onclick = openAdmin;
+  $('admin-close').onclick = () => $('admin').close();
+  $('admin').addEventListener('click', (e) => { if (e.target === $('admin')) $('admin').close(); });
+  $('admin-search').addEventListener('input', renderAdmin);
+  $('admin-logout').onclick = () => {
+    adminKey = ''; sessionStorage.removeItem('ples-admin'); $('admin-pw').value = ''; adminShow(); renderSheet();
+  };
+  $('export').onclick = async () => {
+    try {
+      const r = await fetch(`${API}/api/admin/export`, { method: 'POST', headers: { ...baseHeaders(), ...adminHeaders() } });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Chyba serveru (${r.status})`);
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement('a');
+      a.href = url; a.download = 'ples-mista.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) { toast(e.message, true); }
+  };
+  $('admin-login').onsubmit = async (e) => {
+    e.preventDefault();
+    const pw = $('admin-pw').value;
+    try {
+      await adminCheck(pw);
+      adminKey = pw; sessionStorage.setItem('ples-admin', pw); $('admin-pw').value = ''; adminShow(); renderSheet();
+    } catch (err) { toast(err.message, true); }
+  };
+  if (params.has('admin')) openAdmin();
 
   // ---------- live updates ----------
   function apply(s) {
     const changed = s.version !== state.version || (s.mine || []).join() !== state.mine.join();
     state = { ...s, mine: s.mine || [] };
     if (!changed) return;
-    renderNames(); paintMap(); drawTabs(); renderChips(); renderSide(); renderSheet();
+    renderNames(); paintMap(); drawTabs(); renderChips(); renderSide(); renderSheet(); renderAdmin();
     const banner = $('banner');
     banner.hidden = !s.locked;
     banner.textContent = s.locked ? 'Výběr míst je uzavřený.' : '';

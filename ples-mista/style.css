@@ -197,8 +197,25 @@ input:focus, select:focus { border-color: var(--brown); box-shadow: 0 0 0 3px va
 .pseats .where { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 6.5em; }
 .people .empty { color: var(--muted); cursor: default; border: 0; }
 
-.admin { font-size: .9rem; }
-.admin p { margin: 0 0 10px; }
+.foot { text-align: center; padding: 18px 0 26px; }
+.linkish { background: none; border: 0; padding: 4px 8px; font: inherit; font-size: .75rem; color: var(--muted); opacity: .7; cursor: pointer; }
+.linkish:hover { opacity: 1; text-decoration: underline; }
+#admin { width: min(580px, calc(100vw - 24px)); }
+.adminwin .row { margin: 10px 0; }
+.adminwin input[type=search] { margin-top: 4px; }
+.adminlist { list-style: none; margin: 10px 0 0; padding: 0; max-height: 52vh; overflow: auto; }
+.adminlist > li { border-top: 1px solid var(--line); padding: 8px 2px; }
+.adminlist .empty { color: var(--muted); border: 0; }
+.ahead { display: flex; align-items: center; gap: 10px; }
+.ahead b { flex: 1; }
+.ahead .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ahead .count.over { color: var(--danger); font-weight: 700; }
+.aseats { list-style: none; margin: 4px 0 0; padding: 0 0 0 10px; font-size: .88rem; }
+.aseats li { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
+.aseats .where { background: none; border: 0; padding: 0; font: inherit; color: var(--muted); cursor: pointer; min-width: 9em; text-align: left; }
+.aseats .where:hover { text-decoration: underline; }
+.aseats span { flex: 1; }
+.adminwin .adm { font-size: .78rem; color: var(--danger); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
 
 /* ---------- table sheet ---------- */
 dialog { border: 0; border-radius: 20px; padding: 0; width: min(460px, calc(100vw - 24px)); background: var(--card); color: var(--ink); box-shadow: 0 20px 60px #0005; }
