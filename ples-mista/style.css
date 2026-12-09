@@ -215,6 +215,16 @@ input:focus, select:focus { border-color: var(--brown); box-shadow: 0 0 0 3px va
 .aseats .where { background: none; border: 0; padding: 0; font: inherit; color: var(--muted); cursor: pointer; min-width: 9em; text-align: left; }
 .aseats .where:hover { text-decoration: underline; }
 .aseats span { flex: 1; }
+.addrow { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin: 12px 0 8px; }
+.addrow [hidden] { display: none; }
+@media (max-width: 520px) { .addrow { grid-template-columns: 1fr; } }
+.seat .adm + .adm { margin-left: 10px; }
+.adminwin .adm.ok, .seat .adm.ok { color: var(--brown); }
+.pickbar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center;
+  gap: 12px; width: min(560px, calc(100vw - 24px)); padding: 10px 12px 10px 16px; background: var(--ink); color: #fff;
+  border-radius: 14px; box-shadow: 0 10px 30px #0006; font-size: .9rem; }
+.pickbar span { flex: 1; }
+.pickbar[hidden] { display: none; }
 .adminwin .adm { font-size: .78rem; color: var(--danger); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
 
 /* ---------- table sheet ---------- */

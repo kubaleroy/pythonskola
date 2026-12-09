@@ -102,6 +102,12 @@
         <button type="button" class="btn" id="export">Stáhnout CSV</button>
         <button type="button" class="btn ghost" id="admin-logout">Odhlásit</button>
       </div>
+      <form id="admin-add" class="addrow">
+        <select id="admin-name" aria-label="Komu přidat místo"><option value="">Přidat místo pro…</option></select>
+        <input type="text" id="admin-name-text" maxlength="40" placeholder="Jméno" aria-label="Komu přidat místo" hidden>
+        <input type="text" id="admin-guest" maxlength="40" placeholder="Host (nepovinné)" aria-label="Pro koho">
+        <button class="btn" type="submit">Vybrat židli</button>
+      </form>
       <input type="search" id="admin-search" placeholder="Hledat" aria-label="Hledat v rezervacích">
       <ul class="adminlist" id="admin-list"></ul>
       <p class="note" id="admin-missing"></p>
@@ -145,6 +151,11 @@
     <button type="button" class="btn ghost block" id="tix-check">Už mám zapsáno</button>
   </div>
 </dialog>
+
+<div id="pickbar" class="pickbar" hidden>
+  <span id="pickbar-text"></span>
+  <button type="button" class="btn" id="pickbar-done">Hotovo</button>
+</div>
 
 <div id="toast" role="status" aria-live="polite"></div>
 </body>

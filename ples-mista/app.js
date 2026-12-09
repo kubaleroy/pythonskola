@@ -520,12 +520,14 @@
     const s2 = document.createElement('span');
     if (mine) s2.textContent = state.seats[sid].g || `${state.seats[sid].n} (ty)`;
     else if (w) s2.textContent = whoLong(sid);
+    else if (adminPick && adminKey) s2.textContent = adminPick.from ? 'Přesunout sem' : `Sem: ${adminPick.guest || adminPick.name}`;
     else if (state.locked) s2.textContent = 'volné';
     else if (!hasSeats) s2.textContent = 'Vybrat';
     else if (state.mine.length >= allowance()) s2.textContent = 'volné';
     else s2.textContent = '+ Přidat';
     b.append(s1, s2);
-    if (!w && !state.locked) b.onclick = () => claim(sid);
+    if (!w && adminPick && adminKey) b.onclick = () => adminPlace(sid);
+    else if (!w && !state.locked) b.onclick = () => claim(sid);
     if (mine && !state.locked) {
       const a = document.createElement('button'); a.type = 'button'; a.className = 'adm'; a.textContent = 'uvolnit';
       a.onclick = (e) => { e.stopPropagation(); release(sid); };
@@ -533,7 +535,9 @@
     } else if (w && adminKey) {
       const a = document.createElement('button'); a.type = 'button'; a.className = 'adm'; a.textContent = 'uvolnit (správce)';
       a.onclick = (e) => { e.stopPropagation(); adminRelease(sid, whoLong(sid)); };
-      b.appendChild(a);
+      const m = document.createElement('button'); m.type = 'button'; m.className = 'adm ok'; m.textContent = 'přesunout';
+      m.onclick = (e) => { e.stopPropagation(); startPick({ from: sid }); };
+      b.append(a, m);
     }
     return b;
   }
@@ -671,6 +675,7 @@
       if (adminInfo.error) status += ` Poslední načtení selhalo: ${adminInfo.error}`;
     }
     $('admin-status').textContent = status;
+    renderAdminNames();
 
     const q = $('admin-search').value.trim().toLocaleLowerCase('cs');
     const groups = new Map();
@@ -698,16 +703,20 @@
       if (lim !== null && sids.length > lim) cnt.classList.add('over');
       const all = document.createElement('button'); all.type = 'button'; all.className = 'adm'; all.textContent = 'uvolnit vše';
       all.onclick = () => adminReleaseMany(sids, name);
-      head.append(nm, cnt, all);
+      const add = document.createElement('button'); add.type = 'button'; add.className = 'adm ok'; add.textContent = '+ místo';
+      add.onclick = () => startPick({ name, guest: '' });
+      head.append(nm, cnt, add, all);
       const seats = document.createElement('ul'); seats.className = 'aseats';
       for (const sid of sids) {
         const row = document.createElement('li');
         const w = document.createElement('button'); w.type = 'button'; w.className = 'where'; w.textContent = where(sid);
         w.onclick = () => { $('admin').close(); showTable(sid.split('-')[0]); };
         const who = document.createElement('span'); who.textContent = state.seats[sid].g || name;
+        const mv = document.createElement('button'); mv.type = 'button'; mv.className = 'adm ok'; mv.textContent = 'přesunout';
+        mv.onclick = () => startPick({ from: sid });
         const x = document.createElement('button'); x.type = 'button'; x.className = 'adm'; x.textContent = 'uvolnit';
         x.onclick = () => adminRelease(sid, whoLong(sid));
-        row.append(w, who, x);
+        row.append(w, who, mv, x);
         seats.appendChild(row);
       }
       li.append(head, seats);
@@ -724,6 +733,63 @@
       toast('Uvolněno.');
     } catch (e) { toast(e.message, true); }
   }
+  // Placing someone: the admin window closes, free chairs in the table popup become targets.
+  let adminPick = null;  // {from: seat} to move one seat, or {name, guest} to add seats
+  function startPick(pick) {
+    adminPick = pick;
+    if ($('admin').open) $('admin').close();
+    const bar = $('pickbar');
+    bar.hidden = false;
+    $('pickbar-text').textContent = pick.from
+      ? `Přesouváš ${where(pick.from)} (${whoLong(pick.from)}). Klepni na stůl a vyber volnou židli.`
+      : `Přidáváš místa pro ${pick.name}${pick.guest ? ` (${pick.guest})` : ''}. Klepni na stůl a vyber volné židle.`;
+    $('pickbar-done').textContent = pick.from ? 'Zrušit' : 'Hotovo';
+    renderSheet();
+  }
+  function endPick() {
+    adminPick = null;
+    $('pickbar').hidden = true;
+    renderSheet();
+  }
+  async function adminPlace(sid) {
+    const pick = adminPick;
+    try {
+      if (pick.from) {
+        apply(await api('/api/admin/move', { method: 'POST', body: { seat: pick.from, to: sid }, headers: adminHeaders() }));
+        toast(`Přesunuto: ${seatLabel(sid)}.`);
+        endPick();
+      } else {
+        apply(await api('/api/admin/claim', { method: 'POST', body: { seat: sid, name: pick.name, guest: pick.guest }, headers: adminHeaders() }));
+        toast(`Přidáno: ${seatLabel(sid)} – ${pick.guest || pick.name}.`);
+        pick.guest = '';  // the next seats are "host" unless renamed
+        startPick(pick);
+      }
+    } catch (e) { toast(e.message, true); }
+  }
+  $('pickbar-done').onclick = () => { endPick(); openAdmin(); };
+  $('admin-add').onsubmit = (e) => {
+    e.preventDefault();
+    const name = (ticketMode() ? $('admin-name').value : $('admin-name-text').value).replace(/\s+/g, ' ').trim();
+    if (name.length < 2) { toast('Vyber jméno.', true); return; }
+    const guest = $('admin-guest').value.replace(/\s+/g, ' ').trim();
+    $('admin-guest').value = '';
+    startPick({ name, guest });
+  };
+  let adminNamesSig = '';
+  function renderAdminNames() {
+    const on = ticketMode();
+    $('admin-name').hidden = !on; $('admin-name-text').hidden = on;
+    if (!on) return;
+    const people = [...state.tickets].sort((a, b) => a.n.localeCompare(b.n, 'cs'));
+    const sig = JSON.stringify(people);
+    if (sig === adminNamesSig) return;
+    adminNamesSig = sig;
+    const sel = $('admin-name'), keep = sel.value;
+    sel.length = 1;
+    for (const p of people) sel.add(new Option(`${p.n} (${listky(p.s)})`, p.n));
+    sel.value = keep;
+  }
+
   $('admin-open').onclick = openAdmin;
   $('admin-close').onclick = () => $('admin').close();
   $('admin').addEventListener('click', (e) => { if (e.target === $('admin')) $('admin').close(); });

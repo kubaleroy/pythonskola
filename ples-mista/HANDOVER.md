@@ -133,6 +133,14 @@ enter the `PLES_ADMIN` password. The admin window shows:
   Students on the ticket list who have no seat yet are listed under it.
 - **Free seats:** "uvolnit" frees one seat, "uvolnit vše" all of a student's seats. Tapping a
   seat opens its table, where taken chairs also have an "uvolnit (správce)" link.
+- **Add seats for someone:** pick the name (and optionally a guest) at the top and press
+  "Vybrat židli", or "+ místo" next to a student. The window closes and a bar at the bottom
+  says who you're placing; open any table and tap free chairs ("Sem: …"). "Hotovo" ends it.
+  Admin-added seats join that student's existing booking (their phone can still change them);
+  for someone with no booking yet they belong to no phone, so only the admin can change them.
+  Ticket limits don't apply to the admin (the count turns red when someone is over).
+- **Move a seat:** "přesunout" (in the list or on a taken chair in a table), then tap a free
+  chair anywhere. Name and guest move with it.
 - **Download the list:** "Stáhnout CSV". Columns: floor, table, chair,
   who sits there, who booked it, time. The password is sent in a header, never in the address.
   Names starting with `=`, `+`, `-` or `@` get a `'` in front so Excel doesn't run them as formulas.
@@ -263,6 +271,8 @@ All responses are JSON. Every client sends `X-Token: <random id>` to identify it
 | `POST /api/guest` | `{seat, guest}` | Rename who sits on one of your seats |
 | `POST /api/rename` | `{name}` | Change your own name on all your seats |
 | `POST /api/admin/release` | `{seat}` + header `X-Admin` | Admin: free any seat |
+| `POST /api/admin/claim` | `{seat, name, guest}` + `X-Admin` | Admin: book a free seat for someone |
+| `POST /api/admin/move` | `{seat, to}` + `X-Admin` | Admin: move a booked seat to a free one |
 | `POST /api/admin/export` | header `X-Admin` | Admin: CSV of all bookings |
 | `POST /api/tickets/refresh` | `{}` | Read the ticket workbook again now (at most once a minute) |
 

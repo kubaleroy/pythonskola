@@ -136,6 +136,33 @@ class Basics(Case):
         self.assertEqual(rows[1][3], "'=HYPERLINK(\"http://x\")")
         self.assertEqual(rows[1][4], "'=HYPERLINK(\"http://x\")")
 
+    def test_admin_add_and_move(self):
+        admin = {"X-Admin": "spravne-heslo"}
+        status, _, _ = self.s.request("POST", "/api/admin/claim", {"seat": "87-1", "name": "Jan"}, {"X-Admin": "spatne"})
+        self.assertEqual(status, 403)
+        # Jan already sits at 87-1 from his phone; the admin adds a seat for his mum
+        self.s.claim("87-1", "Jan", token="j" * 20)
+        status, _, _ = self.s.request("POST", "/api/admin/claim", {"seat": "88-1", "name": "Jan", "guest": "máma"}, admin)
+        self.assertEqual(status, 200)
+        _, _, st = self.s.request("GET", "/api/state", token="j" * 20)
+        self.assertEqual(st["mine"], ["87-1", "88-1"])  # Jan's phone owns the new seat too
+        self.assertEqual(st["seats"]["88-1"], {"n": "Jan", "g": "máma"})
+        # a taken seat can't be given away
+        status, _, _ = self.s.request("POST", "/api/admin/claim", {"seat": "87-1", "name": "Eva"}, admin)
+        self.assertEqual(status, 409)
+        # someone without a booking gets a new one
+        status, _, st = self.s.request("POST", "/api/admin/claim", {"seat": "90-2", "name": "Eva"}, admin)
+        self.assertEqual((status, st["seats"]["90-2"]), (200, {"n": "Eva", "g": ""}))
+        # move keeps name and guest; target must be free
+        status, _, _ = self.s.request("POST", "/api/admin/move", {"seat": "88-1", "to": "90-2"}, admin)
+        self.assertEqual(status, 409)
+        status, _, st = self.s.request("POST", "/api/admin/move", {"seat": "88-1", "to": "91-3"}, admin)
+        self.assertEqual(status, 200)
+        self.assertNotIn("88-1", st["seats"])
+        self.assertEqual(st["seats"]["91-3"], {"n": "Jan", "g": "máma"})
+        _, _, st = self.s.request("GET", "/api/state", token="j" * 20)
+        self.assertEqual(st["mine"], ["87-1", "91-3"])
+
     def test_admin_password_guessing_is_limited(self):
         for _ in range(10):
             status, _, _ = self.s.request("POST", "/api/admin/check", {}, {"X-Admin": "hadam"})

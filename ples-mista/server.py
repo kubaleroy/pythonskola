@@ -40,6 +40,7 @@ import hmac
 import io
 import json
 import os
+import secrets
 import sys
 import threading
 import time
@@ -357,6 +358,38 @@ class Store:
             if self.seats.pop(seat, None) is not None:
                 self._changed()
 
+    def admin_claim(self, seat, name, guest):
+        """Admin books a seat for someone. It joins the seats that person already has (same
+        device), or starts a new booking nobody's phone owns yet. No ticket limit."""
+        with self.cond:
+            if seat not in self.valid:
+                raise Refused(404, "Tohle místo neexistuje.")
+            if seat in self.seats:
+                raise Refused(409, "Místo už je obsazené.")
+            if len(name) < 2:
+                raise Refused(400, "Vyber jméno.")
+            if self.tickets is not None:
+                entry = self.tickets.get(tickets.norm(name))
+                name = entry[0] if entry else name
+            theirs = [v for v in self.seats.values() if v["name"].casefold() == name.casefold()]
+            token = theirs[0]["token"] if theirs else "admin-" + secrets.token_hex(12)
+            if not guest and any(not v["guest"] for v in theirs):
+                guest = "host"
+            self.seats[seat] = {"name": name, "guest": guest, "token": token, "ts": int(time.time())}
+            self._changed()
+
+    def admin_move(self, seat, to):
+        """Admin moves one booked seat (with its name and guest) to a free seat."""
+        with self.cond:
+            if seat not in self.seats:
+                raise Refused(404, "Tohle místo není obsazené.")
+            if to not in self.valid:
+                raise Refused(404, "Tohle místo neexistuje.")
+            if to in self.seats:
+                raise Refused(409, "Místo už je obsazené.")
+            self.seats[to] = self.seats.pop(seat)
+            self._changed()
+
     def csv(self):
         with self.cond:
             rows = sorted(self.seats.items(), key=lambda kv: (self.valid[kv[0]][0], int(self.valid[kv[0]][1]), self.valid[kv[0]][2]))
@@ -571,6 +604,18 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/release":
             if self._check_admin():
                 STORE.admin_release(str(body.get("seat", "")))
+                self._send(200, STORE.public())
+            return
+        if path in ("/api/admin/claim", "/api/admin/move"):
+            if self._check_admin():
+                try:
+                    if path == "/api/admin/claim":
+                        STORE.admin_claim(str(body.get("seat", "")), " ".join(str(body.get("name", "")).split())[:40],
+                                          " ".join(str(body.get("guest", "")).split())[:40])
+                    else:
+                        STORE.admin_move(str(body.get("seat", "")), str(body.get("to", "")))
+                except Refused as e:
+                    return self._send(e.status, {"error": e.message, "code": e.code})
                 self._send(200, STORE.public())
             return
         if path == "/api/admin/check":
