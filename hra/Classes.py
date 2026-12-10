@@ -193,7 +193,9 @@ class Projectile(Entity):
 
     def hit(self, target: Character):
         if self.owner == target:
-            return  # Prevent hitting the owner
+            return  
+        if type(target) == type(self.owner):
+            return  
         if (isinstance(target, Enemy) or isinstance(target, Player)) and target not in self.hits:
             self.hits.append(target)
             print(f"{self.name} hit {target.name} for {self.damage} damage.")  #debug
@@ -241,6 +243,7 @@ class Enemy(Character):
         self.projectile = projectile
         self.ranged = ranged
         self.idle_time = randint(1, 5)
+        self.lost_sight = 0  # seconds since a ranged enemy last saw the player
 
     def move(self, dx: float, dy: float):
         self.x += dx
@@ -703,6 +706,7 @@ class Game(object):
         if weapon is None:
             return "You have no weapon equipped."
         if not projectile.hit(enemy): return 
+        if not projectile.owner == player: return 
         damage, crit = enemy.get_attacked(player, projectile)
         text = [f"You hit {enemy.name} for {damage}." + (" Critical hit!" if crit else "")]
         if enemy.health <= 0:

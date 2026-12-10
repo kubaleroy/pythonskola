@@ -18,6 +18,7 @@ from Classes import *
 from resources.enemies.eClasses import *
 from places import player, locations, start
 from random import randint, choice
+from types import SimpleNamespace
 from PIL import Image, ImageTk
 
 emptyScene = [",,,,,,,,,,"] * 9 # placeholder
@@ -27,6 +28,7 @@ speed = 84
 walkTime = 0.13
 idleTime = 0.5
 maxDt = 0.05
+sightMemory = 0.5 # how long a ranged enemy keeps its distance after losing sight
 reach = 24
 hitbox = (4, 10, 12, 16)
 keymap = {"w": (0, -1), "up": (0, -1), "s": (0, 1), "down": (0, 1),
@@ -100,6 +102,7 @@ class App(ctk.CTk):
         self.currentInventory = None
         self.inShop = False
         self.projectiles = {}
+        self.globalHelperVars = {}
 
         self.write("WASD / arrows = walk,  E = talk / fight / open\nQ = drink a potion,  B = bag\n\n"
                    f"{game.current.name}\n{game.current.description}")
@@ -251,6 +254,47 @@ class App(ctk.CTk):
     def feet_tile(self, entity) -> tuple:
         return int((entity.x + tile / 2) // tile), int((entity.y + 13) // tile)
 
+    
+    def isinsight(self, target, entity: Entity) -> bool:
+        res = 4
+        glob = self.globalHelperVars
+        col = tile // res
+        ttile = int((target.x + 8) // col), int((target.y + 8) // col)
+        etile = int((entity.x + 8) // col), int((entity.y + 8) // col)
+        dx, dy = abs(ttile[0] - etile[0]), abs(ttile[1] - etile[1])
+        sx, sy = 1 if ttile[0] > etile[0] else -1, 1 if ttile[1] > etile[1] else -1
+        glob["rx"], glob["ry"] = dx, dy
+        checks = {}
+        def lrstep(x,y):
+            if x < 0 or x > dx or y < 0 or y > dy:
+                return
+            checks[((etile[0] + x*sx) // res, (etile[1] + y*sy) // res)] = 0
+            if glob["rx"] > glob["ry"]:
+                glob["rx"] -= 2*dy
+                lrstep(x + 1, y)
+            else:
+                glob["rx"] += 2*dx
+                udstep(x, y + 1)
+        def udstep(x,y):
+            if x < 0 or x > dx or y < 0 or y > dy:
+                return
+            checks[((etile[0] + x*sx) // res, (etile[1] + y*sy) // res)] = 0
+            if glob["rx"] > glob["ry"]:
+                glob["rx"] -= 2*dy
+                lrstep(x + 1, y)
+            else:
+                glob["rx"] += 2*dx
+                udstep(x, y + 1)
+        lrstep(0, 0)
+        for key in checks.keys():
+            x, y = key
+            if x < 0 or x >= len(self.grid) or y < 0 or y >= len(self.grid[0]):
+                continue
+            if self.grid[x][y] in tiles.gbSolid:
+                return False
+        return True
+
+
     def chase(self, enemy, dt):
         if not enemy.agro:
             return
@@ -281,6 +325,11 @@ class App(ctk.CTk):
             enemy.chase_cache = None
             best, target = agro[tx][ty], None
             if enemy.ranged:
+                if self.isinsight(self.player, enemy):
+                    enemy.lost_sight = 0
+                else:
+                    enemy.lost_sight += dt
+            if enemy.ranged and enemy.lost_sight < sightMemory:
                 diff = max(enemy.attack_range - 1, 1)
                 best = self.range_logic(diff, best)
             else:
@@ -292,6 +341,9 @@ class App(ctk.CTk):
                 if dx and dy and (self.grid[nx][ty] in tiles.gbSolid or self.grid[tx][ny] in tiles.gbSolid):
                     continue
                 if self.range_logic(diff,agro[nx][ny]) >= best + enemy.ranged:
+                    # ring mode: only step to tiles that can still see the player
+                    if diff and not self.isinsight(self.player, SimpleNamespace(x=nx * tile, y=ny * tile)):
+                        continue
                     top3.append((self.range_logic(diff,agro[nx][ny]) , (nx * tile, ny * tile)))
                     if len(top3) > 3:
                         top3.pop(0)
@@ -326,6 +378,8 @@ class App(ctk.CTk):
             return
         enemy.cd_counter += dt
         if enemy.cd_counter >= enemy.cd and distance < enemy.attack_range * tile:
+            if not self.isinsight(player, enemy):
+                return
             enemy.cd_counter = 0
             if enemy.ranged:
                 projectile = enemy.shoot(player)
@@ -408,7 +462,7 @@ class App(ctk.CTk):
         gun = player.inventory.equipped_item
         if gun.current_ammo > 0:
             closest_enemy = self.get_closest_enemy()
-            if closest_enemy is None:
+            if closest_enemy is None or not self.isinsight(closest_enemy, player):
                 direction = keymap.get(self.facing.lower(), (0, -1))
             else:
                 direction = gun.aim(closest_enemy, player)  
@@ -706,7 +760,6 @@ class App(ctk.CTk):
                 self.fullBag = touching
                 self.write("Your bag is full.")
 
-
     def place_projectile(self, projectile):
         ps = self.pixelscale
         x, y = int(projectile.x * ps), int(projectile.y * ps)
@@ -722,20 +775,22 @@ class App(ctk.CTk):
         ps = self.pixelscale
         loop = self.projectiles.copy()
         for projectile in loop.keys():
-            if not projectile.active:
+            if not projectile.active and self.projectiles.get(projectile) is not None:
                 self.canvas.delete(self.projectiles[projectile])
                 del self.projectiles[projectile] 
                 continue
             projectile.update(dt)
             e = self.entities.copy()
-            e.add(self.player)
+            e[self.player] = None
             for entity in e:
                 if (isinstance(entity, Enemy) or isinstance(entity, Player)) and entity.health > 0:
                     distance = math.sqrt((projectile.x - entity.x) ** 2 + (projectile.y - entity.y) ** 2)
                     if distance < 8 and isinstance(entity, Enemy):
                         self.do(lambda: self.game.shootP2E(entity, projectile), None, quiet=True)
                     elif distance < 8 and isinstance(entity, Player):
-                        self.do(lambda: self.game.shootE2P(entity, projectile), None, quiet=True)
+                        self.do(lambda: self.game.shootE2P(projectile.owner, projectile), None, quiet=True)
+            if projectile not in self.projectiles:
+                return
             if int((projectile.y + 8) // tile) < 0 or int((projectile.y + 8) // tile) >= len(self.grid[0]) or \
                int((projectile.x + 8) // tile) < 0 or int((projectile.x + 8) // tile) >= len(self.grid):
                 projectile.expire()
@@ -744,10 +799,11 @@ class App(ctk.CTk):
             if projectile.angularV != 0:
                 projectile.angle += (projectile.angularV * dt) % 360
                 angstep = round(projectile.angle / 30) * 30 % 360
-                if projectile.lastangle is not None and projectile.lastangle != angstep:
+                if projectile.lastangle is not None and projectile.lastangle != angstep and self.projectiles.get(projectile) is not None:
                     self.canvas.itemconfigure(self.projectiles[projectile], image=self.image(self.item_texture(projectile), angle=angstep, scale=(ps*3)//4))
                 projectile.lastangle = angstep
-            self.canvas.coords(self.projectiles[projectile], int(projectile.x * ps), int(projectile.y * ps))
+            if self.projectiles.get(projectile) is not None:
+                self.canvas.coords(self.projectiles[projectile], int(projectile.x * ps), int(projectile.y * ps))
 
     def open_inventory(self, inventory):
         self.inventoryOpen = True
