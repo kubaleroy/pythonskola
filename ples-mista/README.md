@@ -43,7 +43,8 @@ on every redeploy. A small VPS, a school server or a Raspberry Pi is fine.
 
 Click the small "správce" link at the bottom of the page (or open `/?admin`) and enter
 `PLES_ADMIN`. The admin window lists every booking, frees seats, and downloads the list as
-CSV (opens in Excel).
+CSV (opens in Excel). Its "Platby" tab records who paid (not yet / partly / paid, plus a
+note); everyone sees a small "zaplaceno"/"částečně" tag, only the admin sees the notes.
 
 ## Changing the tables
 

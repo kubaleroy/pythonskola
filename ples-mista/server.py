@@ -203,6 +203,9 @@ class Refused(Exception):
         self.status, self.message, self.code = status, message, code
 
 
+PAID_STATES = {"": "nezaplaceno", "part": "zaplaceno částečně", "yes": "zaplaceno"}
+
+
 def listky(n):
     return f"{n} lístek" if n == 1 else f"{n} lístky" if 2 <= n <= 4 else f"{n} lístků"
 
@@ -222,6 +225,7 @@ class Store:
         self.version = 1
         self.seats = {}  # seat id -> {"name", "guest", "token", "ts"}
         self.tickets = None  # None = no ticket list; else {norm name: (name, seated tickets)}
+        self.paid = {}  # norm name -> {"name", "st": "yes"|"part", "note", "ts"}; set by the admin only
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
@@ -230,11 +234,12 @@ class Store:
             self.seats = {k: v for k, v in data.get("seats", {}).items() if k in valid_seats}
             for v in self.seats.values():
                 v.setdefault("guest", "")
+            self.paid = {k: v for k, v in data.get("paid", {}).items() if isinstance(v, dict) and v.get("name")}
 
     def _save(self):
         tmp = self.path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"version": self.version, "seats": self.seats}, f, ensure_ascii=False, indent=1)
+            json.dump({"version": self.version, "seats": self.seats, "paid": self.paid}, f, ensure_ascii=False, indent=1)
         os.replace(tmp, self.path)
 
     def _changed(self):
@@ -283,7 +288,35 @@ class Store:
             "mine": sorted(self._mine(token)) if token else [],
             "tickets": None if self.tickets is None else [{"n": n, "s": s} for n, s in self.tickets.values()],
             "ticketsForm": TICKETS_FORM,
+            "paid": {v["name"]: v["st"] for v in self.paid.values() if v["st"]},
         }
+
+    def payments(self):
+        """Everything about payments, notes included: for the admin window only."""
+        with self.cond:
+            return {v["name"]: {"st": v["st"], "note": v["note"], "ts": v["ts"]} for v in self.paid.values()}
+
+    def set_paid(self, name, st, note):
+        """Admin marks who paid: st is "" (not yet), "part" or "yes"; note is free text."""
+        if st not in PAID_STATES:
+            raise Refused(400, "Neplatný stav platby.")
+        with self.cond:
+            if len(name) < 2:
+                raise Refused(400, "Vyber jméno.")
+            if self.tickets is not None:
+                entry = self.tickets.get(tickets.norm(name))
+                name = entry[0] if entry else name
+            key = tickets.norm(name)
+            old = self.paid.get(key)
+            if not st and not note:
+                if old is None:
+                    return
+                del self.paid[key]
+            elif old and (old["st"], old["note"]) == (st, note):
+                return
+            else:
+                self.paid[key] = {"name": name, "st": st, "note": note, "ts": int(time.time())}
+            self._changed()
 
     def wait_state(self, since, token):
         with self.cond:
@@ -395,11 +428,13 @@ class Store:
             rows = sorted(self.seats.items(), key=lambda kv: (self.valid[kv[0]][0], int(self.valid[kv[0]][1]), self.valid[kv[0]][2]))
             out = io.StringIO()
             w = csv.writer(out)
-            w.writerow(["patro", "stul", "zidle", "kdo sedi", "rezervoval/a", "cas"])
+            w.writerow(["patro", "stul", "zidle", "kdo sedi", "rezervoval/a", "cas", "platba", "poznamka k platbe"])
             for seat, v in rows:
                 floor, table, n = self.valid[seat]
+                pay = self.paid.get(tickets.norm(v["name"]), {})
                 w.writerow([floor, table, n, csv_safe(v["guest"] or v["name"]), csv_safe(v["name"]),
-                            time.strftime("%Y-%m-%d %H:%M", time.localtime(v["ts"]))])
+                            time.strftime("%Y-%m-%d %H:%M", time.localtime(v["ts"])),
+                            PAID_STATES.get(pay.get("st", ""), ""), csv_safe(pay.get("note", ""))])
             return out.getvalue()
 
 
@@ -620,7 +655,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/admin/check":
             if self._check_admin():
-                self._send(200, {"ok": True, "tickets": {"source": bool(TICKETS_URL), **TICKETS_STATUS}})
+                self._send(200, {"ok": True, "tickets": {"source": bool(TICKETS_URL), **TICKETS_STATUS},
+                                 "payments": STORE.payments()})
+            return
+        if path == "/api/admin/paid":
+            if self._check_admin():
+                try:
+                    STORE.set_paid(" ".join(str(body.get("name", "")).split())[:40], str(body.get("st", "")),
+                                   " ".join(str(body.get("note", "")).split())[:120])
+                except Refused as e:
+                    return self._send(e.status, {"error": e.message, "code": e.code})
+                self._send(200, {"state": STORE.public(), "payments": STORE.payments()})
             return
         if path == "/api/admin/export":
             if self._check_admin():

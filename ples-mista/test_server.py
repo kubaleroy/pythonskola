@@ -163,6 +163,35 @@ class Basics(Case):
         _, _, st = self.s.request("GET", "/api/state", token="j" * 20)
         self.assertEqual(st["mine"], ["87-1", "91-3"])
 
+    def test_admin_marks_payments(self):
+        admin = {"X-Admin": "spravne-heslo"}
+        status, _, _ = self.s.request("POST", "/api/admin/paid", {"name": "Jan", "st": "yes"}, {"X-Admin": "spatne"})
+        self.assertEqual(status, 403)
+        status, _, _ = self.s.request("POST", "/api/admin/paid", {"name": "Jan", "st": "maybe"}, admin)
+        self.assertEqual(status, 400)
+        status, _, r = self.s.request("POST", "/api/admin/paid", {"name": "Jan", "st": "part", "note": "2 ze 4, hotově"}, admin)
+        self.assertEqual(status, 200)
+        self.assertEqual(r["payments"]["Jan"]["note"], "2 ze 4, hotově")
+        # everyone sees the status, nobody but the admin sees the note
+        _, _, st = self.s.request("GET", "/api/state")
+        self.assertEqual(st["paid"], {"Jan": "part"})
+        self.assertNotIn("hotově", json.dumps(st, ensure_ascii=False))
+        _, _, r = self.s.request("POST", "/api/admin/check", {}, admin)
+        self.assertEqual(r["payments"]["Jan"]["st"], "part")
+        # it survives a restart
+        with open(os.path.join(self.s.tmp.name, "data.json"), encoding="utf-8") as f:
+            saved = f.read()
+        again = Running(files={"data.json": saved})
+        try:
+            _, _, st = again.request("GET", "/api/state")
+            self.assertEqual(st["paid"], {"Jan": "part"})
+        finally:
+            again.close()
+        # back to "not paid" with no note removes the entry
+        self.s.request("POST", "/api/admin/paid", {"name": "Jan", "st": "", "note": ""}, admin)
+        _, _, st = self.s.request("GET", "/api/state")
+        self.assertEqual(st["paid"], {})
+
     def test_admin_password_guessing_is_limited(self):
         for _ in range(10):
             status, _, _ = self.s.request("POST", "/api/admin/check", {}, {"X-Admin": "hadam"})

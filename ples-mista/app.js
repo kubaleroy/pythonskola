@@ -476,7 +476,10 @@
       const k = g.sids.length;
       const cnt = document.createElement('span'); cnt.className = 'count';
       cnt.textContent = `${k} ${k === 1 ? 'místo' : k < 5 ? 'místa' : 'míst'}`;
-      sum.append(nm, cnt);
+      sum.append(nm);
+      const pt = payTag(g.name);
+      if (pt) sum.append(pt);
+      sum.append(cnt);
       sum.onclick = () => { if (d.open) openPeople.delete(g.name); else openPeople.add(g.name); };  // before it toggles
       const seats = document.createElement('ul'); seats.className = 'pseats';
       for (const sid of g.sids) {
@@ -491,6 +494,15 @@
       li.appendChild(d);
       ul.appendChild(li);
     }
+  }
+
+  // who paid: set by the admin, shown to everyone as a small tag (notes stay in the admin window)
+  const PAID = { yes: 'zaplaceno', part: 'částečně' };
+  function payTag(name) {
+    const st = (state.paid || {})[name];
+    if (!PAID[st]) return null;
+    const t = document.createElement('span'); t.className = `paytag ${st}`; t.textContent = PAID[st];
+    return t;
   }
 
   function showTable(tid) {
@@ -648,9 +660,12 @@
   // The password goes in a header, never in the address, so it stays out of history and logs.
   const adminHeaders = () => ({ 'X-Admin': adminKey });
   let adminInfo = null;
+  let adminPay = {};  // name -> {st, note, ts}, notes included
+  let adminTab = 'seats';
   async function adminCheck(pw) {
     const r = await api('/api/admin/check', { method: 'POST', body: {}, headers: { 'X-Admin': pw } });
     adminInfo = r.tickets || null;
+    adminPay = r.payments || {};
   }
   function adminShow() {
     const on = !!adminKey;
@@ -676,6 +691,10 @@
     }
     $('admin-status').textContent = status;
     renderAdminNames();
+    for (const [t, id] of [['seats', 'admin-tab-seats'], ['pay', 'admin-tab-pay']]) $(id).setAttribute('aria-selected', String(adminTab === t));
+    $('admin-seats').hidden = adminTab !== 'seats'; $('admin-seats-list').hidden = adminTab !== 'seats';
+    $('admin-pay').hidden = adminTab !== 'pay';
+    if (adminTab === 'pay') { renderPay(); return; }
 
     const q = $('admin-search').value.trim().toLocaleLowerCase('cs');
     const groups = new Map();
@@ -705,7 +724,10 @@
       all.onclick = () => adminReleaseMany(sids, name);
       const add = document.createElement('button'); add.type = 'button'; add.className = 'adm ok'; add.textContent = '+ místo';
       add.onclick = () => startPick({ name, guest: '' });
-      head.append(nm, cnt, add, all);
+      head.append(nm);
+      const pt = payTag(name);
+      if (pt) head.append(pt);
+      head.append(cnt, add, all);
       const seats = document.createElement('ul'); seats.className = 'aseats';
       for (const sid of sids) {
         const row = document.createElement('li');
@@ -725,6 +747,63 @@
     const missing = ticketMode() ? state.tickets.filter((p) => p.s > 0 && !groups.has(p.n)).map((p) => p.n) : [];
     $('admin-missing').textContent = missing.length
       ? `Ještě bez místa (${missing.length}): ${missing.sort((a, b) => a.localeCompare(b, 'cs')).join(', ')}` : '';
+  }
+  function renderPay() {
+    const q = $('admin-search').value.trim().toLocaleLowerCase('cs');
+    const people = new Map();  // name -> seated tickets (null = not in the list)
+    if (ticketMode()) for (const p of state.tickets) people.set(p.n, p.s);
+    for (const sid of Object.keys(state.seats)) if (!people.has(state.seats[sid].n)) people.set(state.seats[sid].n, null);
+    for (const n of Object.keys(adminPay)) if (!people.has(n)) people.set(n, null);
+    const seatsOf = {};
+    for (const sid of Object.keys(state.seats)) seatsOf[state.seats[sid].n] = (seatsOf[state.seats[sid].n] || 0) + 1;
+    const stOf = (n) => (adminPay[n] || {}).st || '';
+    const all = [...people.keys()];
+    const yes = all.filter((n) => stOf(n) === 'yes').length, part = all.filter((n) => stOf(n) === 'part').length;
+    $('pay-sum').textContent = `Zaplaceno ${yes}, částečně ${part}, zatím ne ${all.length - yes - part} (z ${all.length}).`;
+    const ul = $('pay-list');
+    const focused = ul.contains(document.activeElement) ? document.activeElement.dataset.name : null;
+    if (focused) return;  // don't rebuild under the admin's cursor while typing a note
+    ul.textContent = '';
+    const names = all.filter((n) => !q || n.toLocaleLowerCase('cs').includes(q)
+      || ((adminPay[n] || {}).note || '').toLocaleLowerCase('cs').includes(q))
+      .sort((a, b) => a.localeCompare(b, 'cs'));
+    if (!names.length) {
+      const li = document.createElement('li'); li.className = 'empty'; li.textContent = q ? 'Nikdo takový.' : 'Zatím nikdo.';
+      ul.appendChild(li);
+    }
+    for (const n of names) {
+      const li = document.createElement('li');
+      const nm = document.createElement('div'); nm.className = 'pname';
+      const b = document.createElement('b'); b.textContent = n;
+      const small = document.createElement('small');
+      const t = people.get(n), k = seatsOf[n] || 0;
+      small.textContent = (t === null ? 'není v seznamu lístků' : listky(t)) + `, ${k} ${k === 1 ? 'místo' : k >= 2 && k <= 4 ? 'místa' : 'míst'}`;
+      nm.append(b, small);
+      const sel = document.createElement('select'); sel.dataset.name = n; sel.setAttribute('aria-label', `Platba – ${n}`);
+      for (const [v, label] of [['', 'nezaplaceno'], ['part', 'částečně'], ['yes', 'zaplaceno']]) sel.add(new Option(label, v));
+      sel.value = stOf(n); sel.className = sel.value;
+      const note = document.createElement('input'); note.type = 'text'; note.maxLength = 120; note.dataset.name = n;
+      note.placeholder = 'Poznámka (kolik, kdy, komu…)'; note.value = (adminPay[n] || {}).note || '';
+      note.setAttribute('aria-label', `Poznámka k platbě – ${n}`);
+      const save = async () => {
+        const st = sel.value, nt = note.value.replace(/\s+/g, ' ').trim();
+        const cur = adminPay[n] || { st: '', note: '' };
+        if (cur.st === st && (cur.note || '') === nt) return;
+        try {
+          const r = await api('/api/admin/paid', { method: 'POST', body: { name: n, st, note: nt }, headers: adminHeaders() });
+          adminPay = r.payments || {};
+          toast(`${n}: ${st === 'yes' ? 'zaplaceno' : st === 'part' ? 'zaplaceno částečně' : 'nezaplaceno'}${nt ? ' · ' + nt : ''}`);
+          sel.blur(); note.blur();
+          apply(r.state);
+          renderAdmin();
+        } catch (e) { toast(e.message, true); }
+      };
+      sel.onchange = save;
+      note.onchange = save;
+      note.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
+      li.append(nm, sel, note);
+      ul.appendChild(li);
+    }
   }
   async function adminReleaseMany(sids, name) {
     if (!confirm(`Uvolnit všechna místa (${sids.length}) – ${name}?`)) return;
@@ -794,6 +873,12 @@
   $('admin-close').onclick = () => $('admin').close();
   $('admin').addEventListener('click', (e) => { if (e.target === $('admin')) $('admin').close(); });
   $('admin-search').addEventListener('input', renderAdmin);
+  $('admin-tab-seats').onclick = () => { adminTab = 'seats'; renderAdmin(); };
+  $('admin-tab-pay').onclick = async () => {
+    adminTab = 'pay';
+    try { await adminCheck(adminKey); } catch (e) { toast(e.message, true); }  // fresh notes from other admins
+    renderAdmin();
+  };
   $('admin-logout').onclick = () => {
     adminKey = ''; sessionStorage.removeItem('ples-admin'); $('admin-pw').value = ''; adminShow(); renderSheet();
   };

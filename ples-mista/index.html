@@ -102,15 +102,27 @@
         <button type="button" class="btn" id="export">Stáhnout CSV</button>
         <button type="button" class="btn ghost" id="admin-logout">Odhlásit</button>
       </div>
+      <div class="seg" role="tablist">
+        <button type="button" role="tab" id="admin-tab-seats" aria-selected="true">Místa</button>
+        <button type="button" role="tab" id="admin-tab-pay" aria-selected="false">Platby</button>
+      </div>
+      <div id="admin-seats">
       <form id="admin-add" class="addrow">
         <select id="admin-name" aria-label="Komu přidat místo"><option value="">Přidat místo pro…</option></select>
         <input type="text" id="admin-name-text" maxlength="40" placeholder="Jméno" aria-label="Komu přidat místo" hidden>
         <input type="text" id="admin-guest" maxlength="40" placeholder="Host (nepovinné)" aria-label="Pro koho">
         <button class="btn" type="submit">Vybrat židli</button>
       </form>
-      <input type="search" id="admin-search" placeholder="Hledat" aria-label="Hledat v rezervacích">
-      <ul class="adminlist" id="admin-list"></ul>
-      <p class="note" id="admin-missing"></p>
+      </div>
+      <input type="search" id="admin-search" placeholder="Hledat" aria-label="Hledat">
+      <div id="admin-seats-list">
+        <ul class="adminlist" id="admin-list"></ul>
+        <p class="note" id="admin-missing"></p>
+      </div>
+      <div id="admin-pay" hidden>
+        <p class="note" id="pay-sum"></p>
+        <ul class="paylist" id="pay-list"></ul>
+      </div>
     </div>
   </div>
 </dialog>

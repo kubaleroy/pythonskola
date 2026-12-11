@@ -141,8 +141,13 @@ enter the `PLES_ADMIN` password. The admin window shows:
   Ticket limits don't apply to the admin (the count turns red when someone is over).
 - **Move a seat:** "přesunout" (in the list or on a taken chair in a table), then tap a free
   chair anywhere. Name and guest move with it.
+- **Who paid ("Platby" tab):** one row per student on the ticket list (plus anyone with a
+  seat who isn't on it): "nezaplaceno" / "částečně" / "zaplaceno" and a free note
+  (how much, when, to whom). It saves as soon as you change it (Enter or click away for the
+  note). Everyone sees a small "zaplaceno"/"částečně" tag next to the name in "Kdo kde sedí";
+  notes are only ever sent to the admin. Stored in `data.json` under `"paid"`.
 - **Download the list:** "Stáhnout CSV". Columns: floor, table, chair,
-  who sits there, who booked it, time. The password is sent in a header, never in the address.
+  who sits there, who booked it, time, payment, payment note. The password is sent in a header, never in the address.
   Names starting with `=`, `+`, `-` or `@` get a `'` in front so Excel doesn't run them as formulas.
 - **Close picking:** restart with `PLES_LOCKED=1`. Everyone sees the final map, nobody can change it.
 - **Start over:** stop the server, delete `data.json`, start it again.
@@ -273,10 +278,12 @@ All responses are JSON. Every client sends `X-Token: <random id>` to identify it
 | `POST /api/admin/release` | `{seat}` + header `X-Admin` | Admin: free any seat |
 | `POST /api/admin/claim` | `{seat, name, guest}` + `X-Admin` | Admin: book a free seat for someone |
 | `POST /api/admin/move` | `{seat, to}` + `X-Admin` | Admin: move a booked seat to a free one |
+| `POST /api/admin/paid` | `{name, st, note}` + `X-Admin` | Admin: set payment, `st` is `""`, `"part"` or `"yes"` |
+| `POST /api/admin/check` | header `X-Admin` | Admin: check the password; returns ticket sync status and all payments with notes |
 | `POST /api/admin/export` | header `X-Admin` | Admin: CSV of all bookings |
 | `POST /api/tickets/refresh` | `{}` | Read the ticket workbook again now (at most once a minute) |
 
 Seat IDs are `<table>-<chair>`, e.g. `87-2`. State looks like
-`{"version": 12, "locked": false, "maxSeats": 10, "seats": {"87-2": {"n": "Owner", "g": "máma"}}, "mine": ["87-2"]}`.
+`{"version": 12, "locked": false, "maxSeats": 10, "seats": {"87-2": {"n": "Owner", "g": "máma"}}, "mine": ["87-2"], "paid": {"Owner": "yes"}}`.
 With a ticket list, state also has `"tickets": [{"n": name, "s": seated tickets}]` and `"ticketsForm"`.
 Refusals come back as `{"error": "...", "code": "max" | "tickets" | "limit" | "access" | null}` with status 4xx.
