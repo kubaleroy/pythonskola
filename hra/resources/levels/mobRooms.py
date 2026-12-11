@@ -29,13 +29,13 @@ def getEnemiesWithConstrains(count: int, game: Game, player: Player, max_level: 
     return enemies
 
 class Structures:
-    #each is isFloor
     U = [
         [False, False, False, False],
         [False, True, True, True],
         [False, True, True, True],
         [False, False, False, False],
-         ]
+    ]
+
     I = [
         [False, False, False],
         [True, False, True],
@@ -48,9 +48,9 @@ class Structures:
         [True, False, True],
         ]
     L = [
-        [True, False, False],
-        [True, False, False],
-        [True, True, True],
+        [False, True, True],
+        [False, True, True],
+        [False, False, False],
         ]
     X = [
         [False, True, False],
@@ -63,6 +63,25 @@ class Structures:
         [True, False, True],
     ]
 
+    def scale(self, pattern, size):
+        center = lambda x: x//2
+        expand_dirs = {}
+        ctiles = [(1,0),(-1,0),(0,1),(0,-1),(1,1),(-1,-1),(1,-1),(-1,1)]
+        startgrid = [[False for _ in range(size)] for _ in range(size)]
+        for linid, line in enumerate(pattern):
+            for rowid, item in enumerate(pattern[linid]):
+                if item:
+                    for i, close in enumerate(ctiles):
+                        if pattern[linid+close[0]][rowid+close[1]]:
+                            if i//4==0:
+                                expand_dirs[(-close[0], -close[1])] = [linid,rowid]
+                                continue
+                            else:
+                                expand_dirs[((-close[0], -close[1]))] =  [linid,rowid]
+        print(expand_dirs)
+                            
+
+Structures.scale(Structures.X)
 
 def getRandomLayout(width: int, height: int) -> list[str]:
     pass

@@ -62,10 +62,7 @@ class Character(Entity):
     
     def get_attacked(self, attacker, weapon=None):
         damage, crit = calculate_damage(attacker, self, weapon)
-        if crit:
-            print("Critical hit!") #debug
         self.take_damage(damage)
-        print(f"{self.name} took {damage} damage from {attacker.name}.") #debug
         return damage, crit
 
     def use_item(self, item):
@@ -73,14 +70,12 @@ class Character(Entity):
             item.effect(self)
             self.inventory.remove_item(item)
         else:
-            print(f"{self.name} cannot use {item.name}.") #debug
-
+            pass
     def hit(self, target, weapon=None):
         if isinstance(target, Character):
             target.get_attacked(self, weapon)
         else:
-            print(f"{self.name} cannot attack {target}.") #debug
-
+            pass
 class Player(Character):
     def __init__(self, name: str, inventory: list, conversations: list, 
                  health: int, attack: int, defense: int, 
@@ -182,7 +177,6 @@ class Projectile(Entity):
 
     def expire(self):
         self.active = False
-        print(f"{self.name} has expired.")  #debug
 
     def update(self, dt: float):
         self.elapsed_time += dt
@@ -198,13 +192,11 @@ class Projectile(Entity):
             return  
         if (isinstance(target, Enemy) or isinstance(target, Player)) and target not in self.hits:
             self.hits.append(target)
-            print(f"{self.name} hit {target.name} for {self.damage} damage.")  #debug
             self.pierce -= 1
             if self.pierce <= 0:
                 self.expire()
                 return True
         else:
-            print(f"{self.name} cannot hit {target}.")  #debug
             return False
         return True
 
@@ -299,7 +291,6 @@ class Enemy(Character):
     def shoot(self,target: Character, spread: float=0.0) -> Projectile:
         direction = self.aim(target, self)
         if direction == (0, 0) or self.projectile is None or direction is None:
-            print(f"{self.name} cannot shoot without a valid direction or projectile.")  #debug
             return []
         if self.projectile is not None:
             direction = self.get_spread_direction(direction, spread)
@@ -396,7 +387,6 @@ class Gun(Weapon):
         
 
     def reload(self):
-        print(self.reloaded, self.reloading)  #debug
         if not self.reloaded:
             if self.reloading <= 0 and self.current_ammo < self.ammo_capacity:
                 self.reloading = self.reload_time
@@ -429,10 +419,8 @@ class Gun(Weapon):
         if self.cd > 0:
             return []
         if direction == (0, 0) or self.projectile is None or direction is None:
-            print(f"{self.name} cannot shoot without a valid direction or projectile.")  #debug
             return []
         if self.current_ammo <= 0:
-            print(f"{self.name} is out of ammo!")  #debug
             return []
         projectiles = []
         for _ in range(self.shoots):

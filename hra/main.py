@@ -56,7 +56,7 @@ class App(ctk.CTk):
 
         self.scaling = ctk.ScalingTracker.get_window_scaling(self)
         res = self.winfo_screenwidth(), self.winfo_screenheight()
-        self.resscale = 0.7
+        self.resscale = 0.9
 
         self.pixelscale = max(1, int(res[1] * self.resscale * 0.9 / 144))
         self.uiScale = int(self.pixelscale*2/3)
