@@ -188,8 +188,8 @@ class Projectile(Entity):
     def hit(self, target: Character):
         if self.owner == target:
             return  
-        if type(target) == type(self.owner):
-            return  
+        if isinstance(target, Enemy) and isinstance(self.owner, Enemy):
+            return
         if (isinstance(target, Enemy) or isinstance(target, Player)) and target not in self.hits:
             self.hits.append(target)
             self.pierce -= 1
@@ -613,6 +613,17 @@ class Quest(object):
         if self.required_kill is not None and self.required_kill not in player.kills:
             return False
         return True
+
+class Floor(object):
+    def __init__(self, name: str, description: str, locations: dict, start: str, visited: list = None, limit: int = None):
+        self.name = name
+        self.description = description
+        self.limit = limit
+        self.visited = visited if visited else []
+        self.locations = locations
+        self.start = start
+        self.visited = visited
+
 
 
 class Game(object):

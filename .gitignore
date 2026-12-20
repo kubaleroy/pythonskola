@@ -1,0 +1,3 @@
+# Python cache files (made automatically, not needed in git)
+__pycache__/
+*.pyc
