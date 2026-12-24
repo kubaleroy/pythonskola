@@ -16,7 +16,7 @@ from resources.tiles import tiles
 from resources.tiles.makeGbTiles import uiPalette as palette
 from Classes import *
 from resources.enemies.eClasses import *
-from places import player, locations, start
+from places import player, locations, start, floor1
 from random import randint, choice
 from types import SimpleNamespace
 from PIL import Image, ImageTk
@@ -193,7 +193,7 @@ class App(ctk.CTk):
             x, y = {"north": (x, self.height - tile), "south": (x, 0),
                     "west": (self.width - tile, y), "east": (0, y)}[direction]
             spots.append((x, y))
-            for slide in range(1, 2 * tile + 1):
+            for slide in range(1, max(self.width, self.height)):
                 for d in (-slide, slide):
                     spots.append((x + d, y) if direction in ("north", "south") else (x, y + d))
         for x, column in enumerate(self.grid):
@@ -1116,5 +1116,6 @@ class App(ctk.CTk):
 
 
 game = Game(player, locations, start)
+game.floor = floor1
 app = App(game)
 app.mainloop()

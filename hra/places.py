@@ -5,6 +5,7 @@ from resources.tiles.tiles import gbTile as tile
 from random import randint, choice, sample
 from resources.tiles.textures import *
 from resources.levels.mazes import getMaze
+from resources.levels.mobRooms import Floor
 
 
 
@@ -118,16 +119,23 @@ locations = {
                "V.....:..V",
                "V......O.V",
                "V...%....V",
-               "VVVV..VVVV"]),
+               "VVVV..VVVV"],
+        doors={(7, 6): "0;0;0"}
+               ),
     "arena": Location("Arena", "A large open space with a raised platform in the center.",
         exits={"west": "forest"},
         entities=[GetRandomEnemy(level=randint(1, 5), x=x * tile, y=y * tile) for x, y in arenaSpots],
         scene=[",,,,,,,,,wwsss"]*9 + [",,,,,,,,,,ssss"]*4,
         respawnEnemies=True
     ),
+    
 
     "maze" : Location("Maze", "A confusing maze of corridors and rooms.",
         exits={"east": "forest"},
         scene=getMaze(width=60, height=50, enter=(59, 25), exit_=(30, 0), seed=1, complexity=1, spacing=2)) 
 }
 start = "home"
+floor1 = Floor("Dungeon floor 1", "A dark and damp dungeon floor. The air is thick with the smell of decay.",1,locations,limit=10,player=player)
+room0 = floor1.make_room()
+floor1.visit(room0)
+locations["dungeon"].doors[(7, 6)] = room0

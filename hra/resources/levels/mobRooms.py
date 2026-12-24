@@ -1,6 +1,6 @@
 from resources.enemies.eClasses import *
-from Classes import Enemy, Game, Player
-from random import choice, randint, sample
+from Classes import Enemy, Game, Player, Location
+from random import choice, randint, sample, shuffle, random
 from resources.tiles.tiles import Tile, gbTile as tile
 
 enemy_list = [Slime, Bat, Mushroom, Crab, Goblin, Skeleton, Ghost, KingSlime]
@@ -112,10 +112,15 @@ def get_room(openings, size=None):
     # openings: sides the player can leave through, e.g. ["north", "east"] (north = row 0, like App.edge)
     if size is None:
         size = (randint(9, 20), randint(9, 20))
-    width, height = size
     while True:  # keep making rooms until one passes the flood check
+        width, height = size    
         used_spcace = [[False for _ in range(width)] for _ in range(height)]
         structspace = [[True for _ in range(width)] for _ in range(height)]
+        mid = ((1+width)//2 -1, (1+height)//2 -1)
+        edges = {"north": [(mid[0]+x, 0) for x in range(3)],
+                 "south": [(mid[0]+x, height+1) for x in range(3)],
+                 "west": [(0, mid[1]+y) for y in range(3)],
+                 "east": [(width+1, mid[1]+y) for y in range(3)]}
         tries = 0
         while tries < 100:
             tries += 1
@@ -141,15 +146,39 @@ def get_room(openings, size=None):
                 tries = 0
 
         # the tiles along each opening's edge, as (x, y)
-        edges = {"north": [(x, 0) for x in range(width)],
-                 "south": [(x, height-1) for x in range(width)],
-                 "west": [(0, y) for y in range(height)],
-                 "east": [(width-1, y) for y in range(height)]}
-
+        
+        rspace = []
+        for toprow in range(height+2):
+            rspace.append([])
+            for edge in range(width+2):
+                if toprow == 0 or edge == 0 or toprow == height+1 or edge == width+1:
+                    rspace[-1].append(False)
+                else:
+                    rspace[-1].append(structspace[toprow-1][edge-1])
+        for opening in openings:
+            if opening == "north":
+                rspace[0][(1+width)//2] = True
+                rspace[0][(1+width)//2+1] = True
+                rspace[0][(1+width)//2-1] = True
+            elif opening == "south":
+                rspace[height+1][(1+width)//2] = True
+                rspace[height+1][(1+width)//2+1] = True
+                rspace[height+1][(1+width)//2-1] = True
+            elif opening == "west":
+                rspace[(1+height)//2][0] = True
+                rspace[(1+height)//2+1][0] = True
+                rspace[(1+height)//2-1][0] = True
+            elif opening == "east":
+                rspace[(1+height)//2][width+1] = True
+                rspace[(1+height)//2+1][width+1] = True
+                rspace[(1+height)//2-1][width+1] = True
+        structspace = rspace
+        height += 2
+        width += 2
         # flood: fill each separate floor area, and keep the biggest one
         biggestArea = None
         biggestSize = 0
-        explored = [[False for _ in range(width)] for _ in range(height)]
+        explored = [[False for _ in range(width+2)] for _ in range(height)]
         for startX in range(width):
             for startY in range(height):
                 if not structspace[startY][startX] or explored[startY][startX]:
@@ -175,17 +204,18 @@ def get_room(openings, size=None):
                     biggestArea, biggestSize = floodArea, areaSize
         if biggestArea is None:
             continue  # no floor at all -> new room
+        for x in range(width):
+            for y in range(height):
+                if not biggestArea[y][x]:
+                    structspace[y][x] = False
 
         # every opening needs a flooded floor tile on its edge, otherwise you can't walk out there
         if not all(any(biggestArea[y][x] for x, y in edges[opening]) for opening in openings):
             continue
 
         # floor the flood never reached is a closed pocket -> make it wall
-        for x in range(width):
-            for y in range(height):
-                if not biggestArea[y][x]:
-                    structspace[y][x] = False
-        return structspace
+        
+        return rspace
 
 def letter(room,x, y):
     materials = dungeon 
@@ -219,5 +249,95 @@ def get_room_scene(room, entrance=None):
 def get_floor_room(player: Player, openings, size=None, entrance=None):
     room = get_room(openings, size)
     scene, starting_pos = get_room_scene(room, entrance)
-    enemies = getEnemiesWithConstrains(count=randint(player.level//5*3, player.level//3*4), scene=scene, player=player, start_pos=starting_pos)
+    enemies = getEnemiesWithConstrains(count=max(2, randint(player.level//5*3, player.level//3*4)), scene=scene, player=player, start_pos=starting_pos)
     return scene, enemies
+
+
+class Floor(object):
+    def __init__(self, name: str, description: str = None, floorNumber: int = None, locations: dict = None, 
+                 start: str = None, visited: list = None, limit: int = 5, player: Player = None):
+        self.name = name
+        self.description = description
+        self.limit = limit
+        self.visited = visited if visited else []
+        self.locations = locations if locations is not None else {}  # pass game.locations so Game.enter finds the rooms
+        self.start = start
+        self.rooms = []  # keys of every room made on this floor
+        self.player = player
+        self.floor = 0 if floorNumber is None else floorNumber
+        self.portal_room = None
+        self.camefrom = {
+            (0, -1): "north",
+            (0, 1): "south",
+            (-1, 0): "west",
+            (1, 0): "east"
+        }
+
+    def room_key(self, x, y):
+        return f"{self.floor};{x};{y}"
+        #         floor;X;Y
+
+    def room_pos(self, key):
+        _, x, y = key.split(";")
+        return int(x), int(y)
+
+    def make_room(self, x: int = 0, y: int = 0, enterance: str = None):
+        # 1. decide the doors (openings) of the new room
+        openings = [] if enterance is None else [enterance]
+        new_sides = []  # sides with no room yet, a door there leads to a new room
+        for dr, side in self.camefrom.items():
+            if side == enterance:
+                continue
+            neighbour = self.locations.get(self.room_key(x + dr[0], y + dr[1]))
+            if neighbour is None:
+                new_sides.append(side)
+            elif self.camefrom[(-dr[0], -dr[1])] in neighbour.exits:
+                openings.append(side)  # neighbour already has a door towards us -> we need one back
+            # neighbour without a door towards us -> wall on this side
+
+        # 2. doors to new rooms: first one 100%, every next one 25% less
+        shuffle(new_sides)
+        chance = 1.0
+        for side in new_sides:
+            if random() < chance:
+                openings.append(side)
+            chance -= 0.25
+
+        # 3. build the room, exits point at the neighbours' keys even if they don't exist yet
+        exits = {}
+        for dr, side in self.camefrom.items():
+            if side in openings:
+                exits[side] = self.room_key(x + dr[0], y + dr[1])
+        scene, enemies = get_floor_room(entrance=enterance, player=self.player, openings=openings)
+        key = self.room_key(x, y)
+        self.rooms.append(key)
+        self.locations[key] = Location(name=f"{self.name} - room {len(self.rooms)}", description="",
+                                       scene=scene, entities=enemies, exits=exits)
+        return key
+
+    def visit(self, room):
+        # call this right before the player walks into room (a key like "1;0;-1")
+        if room in self.visited:
+            return
+        self.visited.append(room)
+        if len(self.visited) >= self.limit:
+            self.close_floor(room)
+            return
+        # make the rooms behind this room's doors, so they exist before the player walks through
+        x, y = self.room_pos(room)
+        for dr, side in self.camefrom.items():
+            if side in self.locations[room].exits and self.room_key(x + dr[0], y + dr[1]) not in self.locations:
+                self.make_room(x + dr[0], y + dr[1], enterance=self.camefrom[(-dr[0], -dr[1])])
+
+    def close_floor(self, room):
+        # limit reached: this room gets the portal, doors into rooms you haven't visited disappear
+        self.portal_room = room
+        for key in self.visited:
+            location = self.locations[key]
+            for side, target in list(location.exits.items()):
+                if target not in self.visited:
+                    del location.exits[side]
+        scene = self.locations[room].scene
+        spots = [(x, y) for y, row in enumerate(scene) for x, letter in enumerate(row) if letter in dungeon["floor"]]
+        x, y = choice(spots)
+        scene[y][x] = Tile.PORTAL

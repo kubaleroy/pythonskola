@@ -4,7 +4,7 @@
 import math
 from random import randint, random
 from copy import copy
-from resources.tiles.tiles import Tile 
+from resources.tiles.tiles import Tile
 
 # damage
 crit_chance = 1/16      
@@ -614,18 +614,6 @@ class Quest(object):
             return False
         return True
 
-class Floor(object):
-    def __init__(self, name: str, description: str, locations: dict, start: str, visited: list = None, limit: int = None):
-        self.name = name
-        self.description = description
-        self.limit = limit
-        self.visited = visited if visited else []
-        self.locations = locations
-        self.start = start
-        self.visited = visited
-
-
-
 class Game(object):
     def __init__(self, player: Player, locations: dict, start: str):
         self.player = player
@@ -633,11 +621,14 @@ class Game(object):
         self.start = start
         self.current = locations[start]
         self.quests = []
+        self.floor = None
 
     def go(self, direction) -> str:
         return self.enter(self.current.exits[direction])
 
     def enter(self, key) -> str:
+        if self.floor is not None and key in self.floor.rooms:
+            self.floor.visit(key)
         self.current = self.locations[key]
         return f"{self.current.name}\n{self.current.description}"
 
@@ -773,4 +764,5 @@ Inventory
 Projectile
 Player
 Shop
+Location
 
